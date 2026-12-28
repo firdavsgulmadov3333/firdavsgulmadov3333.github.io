@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Станция от друга · Radioi Nav</title>
+<meta property="og:title" content="Станция от друга"><meta property="og:description" content="Друг советует послушать эту станцию в Radioi Nav"><meta property="og:image" content="https://firdavsgulmadov3333.github.io/icon.png"><link rel="icon" href="/icon.png"><style>
+*{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}body{font:16px/1.45 system-ui,Roboto,sans-serif;color:#121214;background:#f7f7f8;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 18px}
+main{width:100%;max-width:400px;text-align:center;background:#fff;border-radius:26px;box-shadow:0 14px 44px #0002;padding:28px 22px}img{width:88px;height:88px;border-radius:22px}small{display:block;color:#6f6f78;margin-top:14px}h1{font-size:28px;line-height:1.15;letter-spacing:-.6px;margin:4px 0;overflow-wrap:anywhere}p{color:#6f6f78;font-size:14px;margin-top:10px}
+.b{display:block;text-decoration:none;background:#d5152a;color:#fff;border-radius:30px;padding:15px;font-weight:700;margin-top:12px}.b.g{background:#e6e6ea;color:#121214}h1+div{color:#6f6f78;margin-bottom:20px}
+</style></head><body data-id="nav" data-at="/s/?nav" data-app="1"><main><img src="/icon.png" alt=""><small>Друг советует послушать</small><h1>Новое Радио 95.5 FM</h1><div>Душанбе</div>
+<a class="b" id="open" hidden>Открыть в приложении</a><a class="b g" id="get" href="/app/RadioiNav.apk" hidden>Скачать приложение</a><a class="b" id="web" href="/#st=nav" hidden>Слушать в браузере</a>
+<p id="t" hidden>Когда приложение установится, нажмите на ссылку друга ещё раз: откроется эта станция.</p><p id="ios" hidden>Приложение пока есть только для Android. На iPhone Radioi Nav работает прямо в браузере. Чтобы оно осталось под рукой: «Поделиться», затем «На экран „Домой“».</p><p id="pc" hidden>Приложение ставится на телефон с Android: откройте эту ссылку на нём.</p><noscript><a class="b" href="/app/RadioiNav.apk">Скачать приложение</a></noscript></main><script>
+{const B=document.body,m=/^\?(nav|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:&|$)/.exec(location.search),id=m?m[1]:'nav';B.dataset.id=id;B.dataset.at='/s/?'+id;
+if(id!='nav'){const h=document.querySelector('h1'),l=document.querySelector('h1+div');h.textContent='Радиостанция';l.textContent='';
+(async()=>{for(const s of ['de1','nl1','all'])try{const j=await(await fetch('https://'+s+'.api.radio-browser.info/json/stations/byuuid/'+id)).json();if(j[0]&&j[0].name){h.textContent=j[0].name.trim().slice(0,80);l.textContent=(j[0].country||'').slice(0,60)}return}catch(e){}})()}}
+
+const B=document.body,id=B.dataset.id,at=B.dataset.at,U=navigator.userAgent,no=/[?&]no$/.test(location.search),q=i=>document.getElementById(i);
+const app='intent://s/'+id+'#Intent;scheme=radioinav;package=tj.radioinav.listener;S.browser_fallback_url='+encodeURIComponent(location.origin+at+(at.includes('?')?'&no':'?no'))+';end';
+q('web').href='/#st='+id;
+if(/Android/.test(U)){q('open').href=app;q('open').hidden=false;q('get').hidden=!B.dataset.app;
+ if(no){q('open').className='b g';q('get').className='b';q('t').hidden=false}
+ /* a browser opens the app by itself; a messenger's own window would only show an error */
+ else if(!/; wv\)/.test(U)&&/Chrome\//.test(U))location.href=app}
+else{q('web').hidden=false;q(/iPhone|iPad/.test(U)?'ios':'pc').hidden=false}
+</script></body></html>

@@ -1,0 +1,1 @@
+[{"relation": ["delegate_permission/common.handle_all_urls"], "target": {"namespace": "android_app", "package_name": "tj.radioinav.listener", "sha256_cert_fingerprints": ["95:1C:34:91:E8:31:AF:56:09:A8:A8:34:D8:68:DC:87:72:50:D1:91:A7:19:8E:D6:37:7B:1C:89:14:5A:95:43"]}}]
