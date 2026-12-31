@@ -21,7 +21,7 @@ const CAT={in:['Реклама','Спонсорство','Возврат дол�
 const CHAN=['Instagram','Telegram','Эфир','Сайт'];
 
 const D={roles:[],profiles:[],people_info:[],birthdays:[],settings:[],tasks:[],requests:[],posts:[],ad_money:[],ideas:[],ops:[],deals:[],deal_items:[],deal_moves:[],log:[],notices:[]};
-let me=null,role=null,uid=null,tab='home',seg='',month='',plan=null,sheet=null,ready=false,chan=null;
+let me=null,role=null,uid=null,tab='home',seg='',plan=null,sheet=null,ready=false,chan=null;
 const urls={};
 const two=n=>String(n).padStart(2,'0');
 const day=(d=new Date())=>d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate());
@@ -49,7 +49,7 @@ async function load(t){
  for(let i=0;;i+=1000){let q=sb.from(t).select('*').order(key,{ascending:false});if(key==='at')q=q.order('id');q=LIM[t]?q.limit(LIM[t]):q.range(i,i+999);const{data,error}=await q;if(error)throw error;out=out.concat(data);if(LIM[t]||data.length<1000)break}
  D[t]=out}
 const need4=()=>Object.keys(D).filter(t=>(!['log','people_info'].includes(t)||role==='admin')&&(!/^(ops|deal)/.test(t)||books()));
-async function loadAll(){try{if(!D.roles.length)await load('roles');await Promise.all(need4().map(load));$('note').hidden=true}catch(e){console.error(e);off('Не удалось обновить данные. Проверьте интернет.')}
+async function loadAll(){try{if(!D.roles.length)await load('roles');await Promise.all(need4().map(load));logKey='';$('note').hidden=true}catch(e){console.error(e);off('Не удалось обновить данные. Проверьте интернет.')}
  const p=who(uid);if(p){me=p;role=p.role}else if($('note').hidden&&!p)return A.out();render()}
 const off=t=>{$('note').textContent=t;$('note').hidden=false};
 let tt;const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,3200)};
@@ -122,6 +122,22 @@ const tot=(a,t)=>a.filter(o=>o.type===t).reduce((s,o)=>s+(+o.sum||0),0);
 const hit=(...f)=>{const q=$('q').value.trim().toLowerCase();return !q||f.join(' ').toLowerCase().includes(q)};
 const nums=a=>h`<div class="nums"><div><small>Приход</small><b class="in">${money(tot(a,'in'))}</b></div><div><small>Расход</small><b>${money(tot(a,'out'))}</b></div><div><small>Разница</small><b>${money(tot(a,'in')-tot(a,'out'))}</b></div></div>`;
 const bars=a=>{const m=Math.max(1,...a.map(x=>x[1]));return h`<div class="bars">${a.map(([n,v,t])=>h`<div><span>${n}</span><b>${t??v}</b><u><i style="width:${v/m*100}%"></i></u></div>`)}</div>`};
+/* период: у каждого списка свой, пока сайт открыт */
+const PK=[['all','Всё время'],['day','День'],['week','Неделя'],['month','Месяц'],['year','Год'],['range','Свои даты']],PER={};
+const per=()=>PER[tab+seg]??={k:tab==='money'&&seg==='ops'?'month':'all',d:day(),from:day().slice(0,8)+'01',to:day()};
+const dt=s=>new Date(s+'T00:00');
+const addDays=(s,n)=>{const d=dt(s);d.setDate(d.getDate()+n);return day(d)};
+function span2(p=per()){const d=p.d;if(p.k==='all')return['0000','9999'];if(p.k==='day')return[d,d];if(p.k==='week'){const a=addDays(d,-((dt(d).getDay()+6)%7));return[a,addDays(a,6)]}
+ if(p.k==='month'){const x=dt(d);return[d.slice(0,8)+'01',day(new Date(x.getFullYear(),x.getMonth()+1,0))]}if(p.k==='year')return[d.slice(0,4)+'-01-01',d.slice(0,4)+'-12-31'];return p.from<=p.to?[p.from,p.to]:[p.to,p.from]}
+const ld=s=>!s?'':s.length===10?s:day(new Date(s));
+const inP=(a,b=a)=>{const[f,t]=span2();if(f==='0000')return true;return !!a&&ld(a)<=t&&ld(b||a)>=f};
+const fy=s=>dt(s).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
+const perName=()=>{const p=per(),[f,t]=span2();return p.k==='all'?'всё время':p.k==='day'?fy(f):p.k==='month'?mname(f.slice(0,7)):p.k==='year'?f.slice(0,4)+' год':(f.slice(0,4)===t.slice(0,4)?fd(f):fy(f))+' – '+fy(t)};
+const perBar=()=>{const p=per(),mv=['day','week','month','year'].includes(p.k);return h`<div class="seg">${PK.map(([k,t])=>h`<button data-a="per" data-v="${k}" aria-pressed="${k===p.k}">${t}</button>`)}</div>
+ ${mv?h`<div class="step"><button class="btn" data-a="perstep" data-v="-1" aria-label="Раньше">‹</button><b>${perName()}</b><button class="btn" data-a="perstep" data-v="1" aria-label="Позже">›</button></div><input class="f" type="date" id="pday" value="${p.d}" aria-label="Выбрать дату">`:p.k==='range'?h`<label>с <input class="f" type="date" id="pfrom" value="${p.from}"></label><label>по <input class="f" type="date" id="pto" value="${p.to}"></label>`:''}`};
+let logP=null,logKey='',logFor='';
+async function loadLog(){const[f,t]=span2(),key=f+t;if(f==='0000'){logP=null;logKey='';return}if(key===logKey)return;logKey=key;if(key!==logFor)logP=null;logFor=key;
+ try{const{data,error}=await sb.from('log').select('*').gte('at',dt(f).toISOString()).lt('at',dt(addDays(t,1)).toISOString()).order('id',{ascending:false}).limit(1000);if(error)throw error;if(logKey===key){logP=data;render()}}catch(e){console.error(e);if(logKey===key)logKey='';toast('Не удалось загрузить журнал за этот период')}}
 const mname=m=>new Date(m+'-01T00:00').toLocaleDateString('ru-RU',{month:'long',year:'numeric'});
 
 const V={
@@ -139,29 +155,28 @@ home(){
  return h`<div class="cols"><div>${main}${bdayBox()}${notifyHint()}</div><div><section><h2>Деньги, ${mname(day().slice(0,7))}</h2>${nums(m)}</section><section><h2>Остаток сейчас</h2>${rest()}</section>${debtsBox()}
  ${boss()?h`<section><h2>Открытые задачи у сотрудников</h2>${load.length?bars(load):h`<p class="s">Открытых задач нет.</p>`}${late.length?h`<p class="late" style="margin-top:12px">Просрочено: ${late.length}</p>`:''}</section>`:''}</div></div>`},
 tasks(){let a=myTasks().filter(t=>hit(t.title,t.note,nm(t.to)));
- a=seg==='done'?a.filter(t=>t.st==='done'):seg==='mine'?a.filter(t=>t.by===uid):a.filter(t=>t.st!=='done');
+ a=a.filter(t=>seg==='done'?inP(t.done_at||t.at):inP(t.at));a=seg==='done'?a.filter(t=>t.st==='done'):seg==='mine'?a.filter(t=>t.by===uid):a.filter(t=>t.st!=='done');
  return list(by(a,'at'),taskCard,'Здесь пока нет задач.')},
 money(){
  if(seg==='debts')return debtsView();if(seg==='barter')return barterView();
  if(seg==='ops'){
-  const all=D.ops,ms=[...new Set([day().slice(0,7),...all.map(o=>o.date.slice(0,7))])].sort().reverse();if(!ms.includes(month))month=ms[0];
-  const a=all.filter(o=>o.date.startsWith(month)&&hit(o.who,o.what,o.cat,o.doc,o.goal,o.method)),l=a.filter(o=>!o.void);
+  const a=D.ops.filter(o=>inP(o.date)&&hit(o.who,o.what,o.cat,o.doc,o.goal,o.method)),l=a.filter(o=>!o.void),[,end]=span2(),old=end<day();
   const grp=(t,k)=>{const c={};l.filter(o=>o.type===t).forEach(o=>c[o[k]]=(c[o[k]]||0)+ +o.sum);return Object.entries(c).sort((x,y)=>y[1]-x[1])};
   const rep=(t,a,e)=>h`<section><h2>${t}</h2>${a.length?bars(a.map(([k,v])=>[k,v,money(v)])):h`<p class="s">${e}</p>`}</section>`;
-  return h`<div class="row" style="margin-bottom:18px"><select class="f" id="month" aria-label="Месяц" style="width:auto">${ms.map(m=>h`<option value="${m}" ${m===month?new H('selected'):''}>${mname(m)}</option>`)}</select><button class="btn" data-a="copy">Скопировать таблицу</button></div>${nums(l)}
-  <div class="cols"><section><h2>Операции</h2>${list(by(a,'date'),o=>h`<article class="it"><div class="h ${o.void?'void':''}"><button class="open" data-a="open" data-c="ops" data-id="${o.id}">${o.what}</button><span class="sum ${o.type}">${o.type==='in'?'+':'−'}${money(o.sum)}</span></div><small>${fd(o.date)}, ${o.type==='in'?'от кого':'кому'}: ${o.who}. ${o.cat}, ${o.method}${o.type==='out'&&!o.req?h`, <span class="late">без заявки</span>`:''}${o.nodoc?h`, <span class="late">без документа</span>`:''}${o.void?', отменено':''}</small>${o.goal?h`<p>${o.goal}</p>`:''}</article>`,'За этот месяц операций нет.')}</section>
-  <div><section><h2>Остаток сейчас</h2>${rest()}</section>${rep('На что ушли деньги',grp('out','cat'),'Расходов нет.')}${rep('Откуда пришли деньги',grp('in','cat'),'Приходов нет.')}${rep('Кому заплатили больше всего',grp('out','who').slice(0,7),'Расходов нет.')}</div></div>`}
- let a=myReq().filter(r=>hit(r.title,r.why,nm(r.by),'№ '+r.n));
+  return h`<div class="row" style="margin-bottom:18px"><button class="btn" data-a="copy">Скопировать таблицу</button></div>${nums(l)}
+  <div class="cols"><section><h2>Операции</h2>${list(by(a,'date'),o=>h`<article class="it"><div class="h ${o.void?'void':''}"><button class="open" data-a="open" data-c="ops" data-id="${o.id}">${o.what}</button><span class="sum ${o.type}">${o.type==='in'?'+':'−'}${money(o.sum)}</span></div><small>${fd(o.date)}, ${o.type==='in'?'от кого':'кому'}: ${o.who}. ${o.cat}, ${o.method}${o.type==='out'&&!o.req?h`, <span class="late">без заявки</span>`:''}${o.nodoc?h`, <span class="late">без документа</span>`:''}${o.void?', отменено':''}</small>${o.goal?h`<p>${o.goal}</p>`:''}</article>`,'За этот период операций нет.')}</section>
+  <div><section><h2>${old?'Остаток на '+fy(end):'Остаток сейчас'}</h2>${rest(old?end:'9999')}</section>${rep('На что ушли деньги',grp('out','cat'),'Расходов нет.')}${rep('Откуда пришли деньги',grp('in','cat'),'Приходов нет.')}${rep('Кому заплатили больше всего',grp('out','who').slice(0,7),'Расходов нет.')}</div></div>`}
+ let a=myReq().filter(r=>inP(r.at)&&hit(r.title,r.why,nm(r.by),'№ '+r.n));
  a=seg==='closed'?a.filter(r=>['closed','rejected'].includes(st(r))):a.filter(r=>!['closed','rejected'].includes(st(r)));
  return list(by(a,'at'),reqCard,'Здесь пока нет заявок.')},
-posts(){let a=myPosts().filter(p=>hit(p.title,p.text,p.client,p.contract,p.chan,p.kind,p.includes));
+posts(){let a=myPosts().filter(p=>(p.ends?inP(p.starts,p.ends):inP(p.date))&&hit(p.title,p.text,p.client,p.contract,p.chan,p.kind,p.includes));
  if(seg==='run')return list(by(a.filter(running),'ends',1),postCard,'Сейчас нет вышедшей рекламы с действующим сроком.');
  a=seg==='closed'?a.filter(p=>['closed','rejected'].includes(pst(p))):a.filter(p=>!['closed','rejected'].includes(pst(p)));
  return list(by(a,'date',1),postCard,'Здесь пока нет материалов.')},
-ideas(){const a=D.ideas.filter(i=>hit(i.title,i.why,i.kind,nm(i.by))&&(seg==='mine'?i.by===uid:seg==='on'?i.st==='on':seg==='no'?['rejected','off'].includes(i.st):i.st==='pending'));
+ideas(){const a=D.ideas.filter(i=>inP(i.at)&&hit(i.title,i.why,i.kind,nm(i.by))&&(seg==='mine'?i.by===uid:seg==='on'?i.st==='on':seg==='no'?['rejected','off'].includes(i.st):i.st==='pending'));
  return list(by(a,'at'),ideaCard,seg==='on'?'Одобренных предложений пока нет.':seg==='no'?'Здесь пусто.':'Новых предложений нет. Предложите трек, рубрику или гостя.')},
-log(){const a=D.log.filter(l=>(!seg||l.who===seg)&&hit(l.text,nm(l.who)));
- return list(a,l=>h`<article class="it" style="gap:2px"><h3>${l.text}</h3><small>${nm(l.who)}, ${ft(l.at)}</small></article>`,'Записей нет.')},
+log(){loadLog();if(per().k!=='all'&&!logP)return h`<p class="empty">Загружаю данные…</p>`;const a=(per().k==='all'?D.log:logP).filter(l=>(!seg||l.who===seg)&&hit(l.text,nm(l.who)));
+ return h`${(per().k==='all'?D.log.length>=500:logP.length>=1000)?h`<p class="s">Показаны последние записи. Чтобы увидеть более ранние, выберите период короче.</p>`:''}${list(a,l=>h`<article class="it" style="gap:2px"><h3>${l.text}</h3><small>${nm(l.who)}, ${ft(l.at)}</small></article>`,'Записей нет.')}`},
 staff(){if(seg==='roles')return list([...D.roles].filter(r=>hit(r.name,r.about)).sort(rsort),r=>h`<article class="it"><div class="h">${r.base?h`<h3>${r.name}</h3>`:h`<button class="open" data-a="form" data-f="role" data-id="${r.key}">${r.name}</button>`}<small>${D.profiles.filter(p=>p.role===r.key&&p.active).length} чел.</small></div>${r.about?h`<p>${r.about}</p>`:''}<small>${rights(r)}</small></article>`,'Ничего не найдено.');
  return list([...D.profiles].filter(p=>hit(p.name,p.login,rn(p.role))).sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name,'ru')),p=>h`<article class="it"><div class="h"><button class="open" data-a="form" data-f="user" data-id="${p.id}">${p.name}</button>${p.active?h`<span class="tag ok">Вход включён</span>`:h`<span class="tag no">Вход отключён</span>`}</div><small>${rn(p.role)}, логин: ${p.login}</small>${info(p.id)?h`<small>${info(p.id)}</small>`:''}</article>`,'Сотрудников нет.')},
 notices(){return list(D.notices,n=>h`<article class="it ${n.read_at?'':'new'}" style="gap:2px"><button class="open" data-a="go" data-t="${n.tab}" data-r="${n.ref}">${n.title}</button><p>${n.body}</p><small>${ft(n.at)}</small></article>`,'Уведомлений пока нет.')}};
@@ -185,19 +200,20 @@ const itemRow=i=>h`<div class="prog"><div class="row sp"><b>${iname(i)}</b><span
 const dueTxt=d=>d.due?h`, <span class="${dealLate(d)&&!closedDeal(d)?'late':''}">до ${fd(d.due)}</span>`:'';
 const debtCard=i=>{const d=get('deals',i.deal);return h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="deals" data-id="${d.id}">${d.party}</button><span class="sum">${money(leftOf(i))}</span></div><small>${doneOf(i)?'из '+money(i.qty)+', ':''}${d.type==='Долг'?d.note||'долг':'по взаиморасчёту'}${dueTxt(d)}</small>${itemBtn(i)}</article>`};
 function debtsView(){
- const f=side=>openItems(side).filter(i=>i.kind==='Деньги').filter(i=>{const d=get('deals',i.deal);return hit(d.party,d.note,d.doc)}).sort((a,b)=>(get('deals',a.deal).due||'9')<(get('deals',b.deal).due||'9')?-1:1);
- const old=D.deals.filter(d=>d.type==='Долг'&&(d.void||closedDeal(d))&&hit(d.party,d.note,d.doc));
- return h`<div class="half"><section><h2>Нам должны</h2><p class="big in">${money(owe('them'))}</p>${list(f('them'),debtCard,'Нам никто не должен.')}</section><section><h2>Мы должны</h2><p class="big">${money(owe('us'))}</p>${list(f('us'),debtCard,'Мы никому не должны.')}</section></div>${past(old)}`}
+ const f=side=>openItems(side).filter(i=>i.kind==='Деньги').filter(i=>{const d=get('deals',i.deal);return inP(d.at)&&hit(d.party,d.note,d.doc)}).sort((a,b)=>(get('deals',a.deal).due||'9')<(get('deals',b.deal).due||'9')?-1:1);
+ const sm=a=>a.reduce((x,i)=>x+leftOf(i),0),T=f('them'),U=f('us'),old=D.deals.filter(d=>inP(d.at)&&d.type==='Долг'&&(d.void||closedDeal(d))&&hit(d.party,d.note,d.doc));
+ return h`<div class="half"><section><h2>Нам должны</h2><p class="big in">${money(sm(T))}</p>${list(T,debtCard,'Нам никто не должен.')}</section><section><h2>Мы должны</h2><p class="big">${money(sm(U))}</p>${list(U,debtCard,'Мы никому не должны.')}</section></div>${moved(i=>i.kind==='Деньги')}${past(old)}`}
+const moved=ok=>{if(per().k==='all')return'';const a=D.deal_moves.filter(m=>!m.void&&inP(m.date)&&ok(get('deal_items',m.item)));return h`<section><h2>Отдали и получили за период</h2>${list(by(a,'date'),m=>{const i=get('deal_items',m.item),d=get('deals',i.deal);return h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="deals" data-id="${d.id}">${d.party}</button><span class="sum ${i.side==='us'?'':'in'}">${i.side==='us'?'−':'+'}${amt(i,m.qty)}</span></div><small>${fd(m.date)}, ${i.side==='us'?'мы отдали':'нам отдали'}: ${iname(i)}</small></article>`},'За этот период ничего не отдавали и не получали.')}</section>`};
 const past=a=>a.length?h`<details class="past"><summary>Закрытые и отменённые: ${a.length}</summary>${list(a,d=>h`<article class="it"><div class="h ${d.void?'void':''}"><button class="open" data-a="open" data-c="deals" data-id="${d.id}">${d.party}</button><small>${d.void?'Отменено':'Закрыто'}</small></div><small>${d.note||d.type}, ${fd(d.at)}</small></article>`)}</details>`:'';
 const sides=d=>h`<div class="half in2"><div><h3>Мы даём</h3>${itemsOf(d,'us').map(itemRow)}</div><div><h3>Нам дают</h3>${itemsOf(d,'them').map(itemRow)}</div></div>`;
 function barterView(){
- const a=D.deals.filter(d=>d.type==='Взаиморасчёт'&&hit(d.party,d.note,d.doc,...itemsOf(d).map(iname))),o=a.filter(d=>!d.void&&!closedDeal(d));
- const sum=side=>{const c={};openItems(side).filter(i=>get('deals',i.deal).type==='Взаиморасчёт').forEach(i=>c[i.kind]=(c[i.kind]||0)+leftOf(i));const e=Object.entries(c);return e.length?h`<dl>${e.map(([k,v])=>h`<dt>${k}</dt><dd class="sum">${k==='Деньги'?money(v):cnt(v)}</dd>`)}</dl>`:h`<p class="s">Ничего.</p>`};
- return h`<div class="half"><section><h2>Нам осталось отдать</h2>${sum('us')}</section><section><h2>Нам осталось получить</h2>${sum('them')}</section></div><section><h2>По партнёрам</h2>${list(o,d=>h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="deals" data-id="${d.id}">${d.party}</button>${d.doc?'':h`<span class="tag no">Без договора</span>`}</div><small>${d.doc?'Договор '+d.doc:d.note||'Взаиморасчёт'}${dueTxt(d)}</small>${sides(d)}</article>`,'Открытых взаиморасчётов нет.')}</section>${past(a.filter(d=>d.void||closedDeal(d)))}`}
+ const a=D.deals.filter(d=>d.type==='Взаиморасчёт'&&inP(d.at)&&hit(d.party,d.note,d.doc,...itemsOf(d).map(iname))),o=a.filter(d=>!d.void&&!closedDeal(d));
+ const sum=side=>{const c={};openItems(side).filter(i=>{const d=get('deals',i.deal);return d.type==='Взаиморасчёт'&&inP(d.at)}).forEach(i=>c[i.kind]=(c[i.kind]||0)+leftOf(i));const e=Object.entries(c);return e.length?h`<dl>${e.map(([k,v])=>h`<dt>${k}</dt><dd class="sum">${k==='Деньги'?money(v):cnt(v)}</dd>`)}</dl>`:h`<p class="s">Ничего.</p>`};
+ return h`<div class="half"><section><h2>Нам осталось отдать</h2>${sum('us')}</section><section><h2>Нам осталось получить</h2>${sum('them')}</section></div><section><h2>По партнёрам</h2>${list(o,d=>h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="deals" data-id="${d.id}">${d.party}</button>${d.doc?'':h`<span class="tag no">Без договора</span>`}</div><small>${d.doc?'Договор '+d.doc:d.note||'Взаиморасчёт'}${dueTxt(d)}</small>${sides(d)}</article>`,'Открытых взаиморасчётов нет.')}</section>${moved(i=>get('deals',i.deal).type==='Взаиморасчёт')}${past(a.filter(d=>d.void||closedDeal(d)))}`}
 const debtsBox=()=>{const n=D.deals.filter(d=>!d.void&&dealLate(d)&&!closedDeal(d)).length;return h`<section><h2>Долги</h2><dl><dt>Нам должны</dt><dd class="sum">${money(owe('them'))}</dd><dt>Мы должны</dt><dd class="sum">${money(owe('us'))}</dd></dl>${n?h`<p class="late" style="margin-top:10px">Просрочено: ${n}</p>`:''}<p style="margin-top:8px"><button class="link" data-a="go" data-t="deals">Открыть долги</button></p></section>`};
 const rsort=(a,b)=>b.base-a.base||a.name.localeCompare(b.name,'ru');
 const rights=r=>[...(APPR.includes(r.key)?['Одобряет деньги, рекламу и посты']:[]),...RIGHTS.filter(([k])=>r.perms.includes(k)).map(x=>x[1]),...(r.key==='admin'?['Записывает приход и расход','Создаёт входы и должности, видит журнал']:[])].map(t=>t+'. ').join('')||'Свои задачи и свои заявки на деньги.';
-const rest=()=>{const a=PAY.map(m=>[m,live().filter(o=>o.method===m).reduce((s,o)=>s+(o.type==='in'?1:-1)*o.sum,0)]).filter(x=>x[1]);return a.length?h`<dl>${a.map(([m,v])=>h`<dt>${m}</dt><dd class="sum ${v<0?'late':''}">${money(v)}</dd>`)}</dl>`:h`<p class="s">Записей ещё нет. Начните с прихода «Начальный остаток».</p>`};
+const rest=(end='9999')=>{const a=PAY.map(m=>[m,live().filter(o=>o.method===m&&o.date<=end).reduce((s,o)=>s+(o.type==='in'?1:-1)*o.sum,0)]).filter(x=>x[1]);return a.length?h`<dl>${a.map(([m,v])=>h`<dt>${m}</dt><dd class="sum ${v<0?'late':''}">${money(v)}</dd>`)}</dl>`:h`<p class="s">Записей ещё нет. Начните с прихода «Начальный остаток».</p>`};
 const canPush=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
 const ios=()=>/iPhone|iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const pushOn=()=>canPush()&&Notification.permission==='granted'&&localStorage.getItem('push')===uid;
@@ -223,6 +239,7 @@ function render(){
  $('brief').hidden=!(tab==='home'&&boss());
  $('tools').hidden=tab==='home'||tab==='notices';
  if(!$('tools').hidden)put($('seg'),SEG[tab]().map(([k,t])=>h`<button data-a="seg" data-v="${k}" aria-pressed="${k===seg}">${t}</button>`));
+ $('per').hidden=$('tools').hidden||tab==='staff';if(!$('per').hidden&&!$('per').contains(document.activeElement?.closest?.('input')))put($('per'),perBar());
  put($('view'),ready?V[tab]():h`<p class="empty">Загружаю данные…</p>`);
  if(sheet?.c&&$('sheet').open)detail();
 }
@@ -392,14 +409,16 @@ ladd:d=>$('l_'+d.k).insertAdjacentHTML('beforeend',esc(line(d.k==='us'?'Спот
 ldel:(d,b)=>b.closest('.li').remove(),
 pdel:d=>{plan.splice(+d.i,1);drawPlan()},
 yes:async d=>{await rpc('decide',{p_kind:d.c,p_id:d.id,p_ok:true});toast('Одобрено')},
+per:d=>{const p=per();p.k=d.v;render()},
+perstep:d=>{const p=per(),n=+d.v,x=dt(p.d);if(p.k==='day'||p.k==='week')p.d=addDays(p.d,n*(p.k==='day'?1:7));else p.d=day(p.k==='month'?new Date(x.getFullYear(),x.getMonth()+n,1):new Date(x.getFullYear()+n,0,1));render()},
 pick:async d=>{await rpc('post_pick',{p_id:d.id,p_ok:true,p_why:''});toast('Передано директору и админу')},
 iyes:async d=>{await rpc('idea_decide',{p_id:d.id,p_st:'on',p_why:''});toast('Одобрено')},
 tst:async d=>{await rpc('task_status',{p_id:d.id,p_st:d.v});toast(d.v==='done'?'Готово':'В работе')},
 attach:async d=>{if(!$('ffile').files.length)return toast('Выберите файл чека');const f=await upload('money');$('ffile').value='';await rpc('request_files',{p_id:d.id,p_files:f});toast('Чек приложен')},
 accept:async d=>{await rpc('request_accept',{p_id:d.id});close();toast('Заявка закрыта')},
-copy:async()=>{const a=by(D.ops.filter(o=>o.date.startsWith(month)&&!o.void),'date',1),t=[['Дата','Тип','Сумма','Кому или от кого','За что','Статья','Цель или основание','Касса или счёт','Документ','Почему нет документа','Заявка','Кто записал'],...a.map(o=>[o.date,o.type==='in'?'Приход':'Расход',String(o.sum).replace('.',','),o.who,o.what,o.cat,o.goal,o.method,o.doc,o.nodoc,o.req?'№ '+(get('requests',o.req)?.n??''):'Без заявки',who(o.by)?.name])].map(r=>r.map(x=>{x=String(x??'').replace(/[\t\n]/g,' ');return /^[=+@-]/.test(x)?"'"+x:x}).join('\t')).join('\n');try{await navigator.clipboard.writeText(t);toast('Скопировано, можно вставить в Excel')}catch{toast('Не удалось скопировать')}}};
+copy:async()=>{const a=by(D.ops.filter(o=>inP(o.date)&&!o.void),'date',1),t=[['Дата','Тип','Сумма','Кому или от кого','За что','Статья','Цель или основание','Касса или счёт','Документ','Почему нет документа','Заявка','Кто записал'],...a.map(o=>[o.date,o.type==='in'?'Приход':'Расход',String(o.sum).replace('.',','),o.who,o.what,o.cat,o.goal,o.method,o.doc,o.nodoc,o.req?'№ '+(get('requests',o.req)?.n??''):'Без заявки',who(o.by)?.name])].map(r=>r.map(x=>{x=String(x??'').replace(/[\t\n]/g,' ');return /^[=+@-]/.test(x)?"'"+x:x}).join('\t')).join('\n');try{await navigator.clipboard.writeText(t);toast('Скопировано, можно вставить в Excel')}catch{toast('Не удалось скопировать')}}};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(!f)return;const r=f(b.dataset,b);if(r?.then){if(b.dataset.a!=='split')b.disabled=true;try{await r}catch(x){console.error(x);toast(x?.msg||'Не сохранилось. Проверьте связь и попробуйте ещё раз.')}finally{if(b.dataset.a!=='split')b.disabled=false}}});
-document.addEventListener('change',e=>{if(e.target.checked&&e.target.id==='fr_pay')$('fr_money_see').checked=true;if(e.target.checked&&['fr_publish','fr_pick'].includes(e.target.id))$('fr_posts').checked=true;if(e.target.id==='fkind'&&$('adv'))$('pdate').hidden=!($('adv').hidden=e.target.value!=='Реклама');if(e.target.id==='fkind'&&$('trip'))$('trip').hidden=e.target.value!=='Передвижение';if(e.target.id==='month'){month=e.target.value;render()}});
+document.addEventListener('change',e=>{if(e.target.checked&&e.target.id==='fr_pay')$('fr_money_see').checked=true;if(e.target.checked&&['fr_publish','fr_pick'].includes(e.target.id))$('fr_posts').checked=true;if(e.target.id==='fkind'&&$('adv'))$('pdate').hidden=!($('adv').hidden=e.target.value!=='Реклама');if(e.target.id==='fkind'&&$('trip'))$('trip').hidden=e.target.value!=='Передвижение';if(e.target.value>='2000'&&['pday','pfrom','pto'].includes(e.target.id)){per()[{pday:'d',pfrom:'from',pto:'to'}[e.target.id]]=e.target.value;e.target.blur();render()}});
 $('q').addEventListener('input',render);
 
 

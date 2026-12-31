@@ -147,3 +147,10 @@ dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .lines{border:1px solid var(--line);border-radius:10px;padding:14px;margin:0;display:grid;gap:12px;min-width:0}.lines legend{font-weight:700;padding:0 6px}
 .li{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 44px 14px 0;position:relative}.li button{position:absolute;inset-inline-end:0;top:0;width:36px;height:44px;border:0;background:none;font-size:20px;cursor:pointer}
 @media(max-width:700px){.half{grid-template-columns:minmax(0,1fr)}}
+
+#per{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:18px}
+#per[hidden]{display:none}
+#per .f{width:auto;min-height:40px;padding:0 10px}
+#per .step{display:flex;align-items:center;gap:8px}
+#per .step .btn{min-width:44px;padding:0 10px}
+#per label{display:flex;align-items:center;gap:6px}
