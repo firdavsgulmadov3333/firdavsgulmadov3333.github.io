@@ -10,7 +10,7 @@ const put=(el,x)=>{el.innerHTML=esc(x)};
 const URL0='https://tuknrzldicrevmvsuwea.supabase.co',KEY='sb_publishable_U9BKX-9j1AllW6WdYYeE8w_K_GC8Ypv';
 const sb=supabase.createClient(URL0,KEY);
 /* должности лежат в базе, права там же и проверяются */
-const RIGHTS=[['tasks_all','Видит задачи всех сотрудников'],['money_see','Видит все заявки, приход и расход'],['pay','Выдаёт одобренные деньги, записывает приход и расход'],['posts','Видит рекламу и посты, готовит новые'],['publish','Отмечает выход любой одобренной публикации']];
+const RIGHTS=[['tasks_all','Видит задачи всех сотрудников'],['money_see','Видит все заявки, приход и расход'],['pay','Выдаёт одобренные деньги, записывает приход и расход'],['posts','Видит рекламу и посты, готовит новые'],['publish','Отмечает выход любой одобренной публикации'],['prices','Видит всю рекламу с суммами, тарифами и договорами']];
 const rdef=k=>D.roles.find(r=>r.key===k);
 const rn=k=>rdef(k)?.name||'Сотрудник';
 const low=t=>t[0].toLowerCase()+t.slice(1);
@@ -20,7 +20,7 @@ const PAY=['Касса','Банк','Карта Хумо','Подотчёт'];
 const CAT={in:['Реклама','Спонсорство','Начальный остаток','Прочее'],out:['Офис','Зарплата','Реклама и SMM','Техника','Музыка и права','Транспорт','Налоги','Прочее']};
 const CHAN=['Instagram','Telegram','Эфир','Сайт'];
 
-const D={roles:[],profiles:[],settings:[],tasks:[],requests:[],posts:[],ops:[],deals:[],deal_items:[],deal_moves:[],log:[],notices:[]};
+const D={roles:[],profiles:[],settings:[],tasks:[],requests:[],posts:[],ad_money:[],ops:[],deals:[],deal_items:[],deal_moves:[],log:[],notices:[]};
 let me=null,role=null,uid=null,tab='home',seg='',month='',plan=null,sheet=null,ready=false,chan=null;
 const urls={};
 const two=n=>String(n).padStart(2,'0');
@@ -45,7 +45,7 @@ async function api(action,b={}){
 async function rpc(fn,args){const{data,error}=await sb.rpc(fn,args);if(error)fail(error);api('flush').catch(()=>{});await loadAll();return data}
 const LIM={log:500,notices:100};
 async function load(t){
- let out=[];const key=t==='roles'?'key':t==='log'||t==='notices'||t==='settings'||t==='profiles'?'id':'at';
+ let out=[];const key=t==='roles'?'key':t==='ad_money'?'post':t==='log'||t==='notices'||t==='settings'||t==='profiles'?'id':'at';
  for(let i=0;;i+=1000){let q=sb.from(t).select('*').order(key,{ascending:false});if(key==='at')q=q.order('id');q=LIM[t]?q.limit(LIM[t]):q.range(i,i+999);const{data,error}=await q;if(error)throw error;out=out.concat(data);if(LIM[t]||data.length<1000)break}
  D[t]=out}
 const need4=()=>Object.keys(D).filter(t=>(t!=='log'||role==='admin')&&(!/^(ops|deal)/.test(t)||books()));
@@ -81,8 +81,14 @@ ${st(r)==='approved'&&can('pay')?h`<div><button class="btn p" data-a="form" data
 ${st(r)==='paid'&&r.by===uid?h`<div><button class="btn p" data-a="open" data-c="requests" data-id="${r.id}">Приложить чек</button></div>`:''}
 ${st(r)==='report'&&can('pay')?h`<div><button class="btn p" data-a="open" data-c="requests" data-id="${r.id}">Проверить чек</button></div>`:''}</article>`;
 const postCard=p=>h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="posts" data-id="${p.id}">${p.title}</button>${tag(PL[pst(p)])}</div>
-<small>${p.kind}, ${p.chan}, выход ${fd(p.date)}. ${nm(p.by)}${p.client?', клиент: '+p.client:''}</small><p>${p.why}</p>${chain(p,1)}${decide('posts',p)}
+<small>${p.kind}, ${p.chan}, ${p.ends?'':'выход '+fd(p.date)+'. '}${p.ends?h`${span(p)}, ${termNote(p)}. `:''}${nm(p.by)}${p.client?', клиент: '+p.client:''}</small>${price(p)?h`<p><b>${money(price(p).sum)}</b>, тариф: ${price(p).tariff}</p>`:''}<p>${p.includes||p.why}</p>${chain(p,1)}${decide('posts',p)}
 ${pst(p)==='approved'&&canPub(p)?h`<div><button class="btn p" data-a="form" data-f="pub" data-id="${p.id}">Отметить публикацию</button></div>`:''}</article>`;
+const price=p=>D.ad_money.find(m=>m.post===p.id);
+const span=p=>fd(p.starts)+' – '+fd(p.ends)+(p.ends.slice(0,4)!==day().slice(0,4)?' '+p.ends.slice(0,4):'');
+const daysLeft=p=>Math.round((new Date(p.ends+'T00:00')-new Date(day()+'T00:00'))/864e5);
+const running=p=>p.kind==='Реклама'&&p.ends&&pst(p)==='closed'&&daysLeft(p)>=0;
+const ddays=n=>n+' '+(n%10===1&&n%100!==11?'день':n%10>1&&n%10<5&&(n%100<10||n%100>20)?'дня':'дней');
+const termNote=p=>{const n=daysLeft(p);return p.starts>day()?h`ещё не началась`:n<0?h`<span class="late">срок закончился</span>`:n===0?h`<span class="late">последний день</span>`:n<=3?h`<span class="late">осталось ${ddays(n)}</span>`:h`осталось ${ddays(n)}`};
 const canPub=p=>p.by===uid||can('publish');
 const taskCard=t=>h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="tasks" data-id="${t.id}">${t.title}</button>${tag(TL[t.st])}</div>
 <small>${t.to===uid?'От: '+nm(t.by):'Кому: '+nm(t.to)}${t.due?h`, <span class="${t.st!=='done'&&t.due<day()?'late':''}">до ${fd(t.due)}</span>`:''}${t.urgent?h`, <span class="late">срочно</span>`:''}</small>
@@ -93,7 +99,7 @@ const list=(a,f,e)=>h`<div class="list">${a.length?a.map(f):h`<p class="empty">$
 const myReq=()=>books()?D.requests:D.requests.filter(r=>r.by===uid);
 const myPosts=()=>D.posts;
 const myTasks=()=>boss()?D.tasks:D.tasks;
-const TABS=()=>[['home','Сегодня'],['tasks','Задачи'],['money','Деньги'],...(can('posts')?[['posts','Реклама']]:[]),...(role==='admin'?[['staff','Люди'],['log','Журнал']]:[])];
+const TABS=()=>[['home','Сегодня'],['tasks','Задачи'],['money','Деньги'],...(can('posts')||can('prices')?[['posts','Реклама']]:[]),...(role==='admin'?[['staff','Люди'],['log','Журнал']]:[])];
 function waiting(){
  const o={req:[],post:[],task:D.tasks.filter(t=>t.to===uid&&t.st!=='done')};
  for(const r of D.requests){const s=st(r);if(mayAct(r)||(can('pay')&&(s==='approved'||s==='report'))||(r.by===uid&&(s==='rejected'||s==='paid')))o.req.push(r)}
@@ -134,7 +140,8 @@ money(){
  let a=myReq().filter(r=>hit(r.title,r.why,nm(r.by),'№ '+r.n));
  a=seg==='closed'?a.filter(r=>['closed','rejected'].includes(st(r))):a.filter(r=>!['closed','rejected'].includes(st(r)));
  return list(by(a,'at'),reqCard,'Здесь пока нет заявок.')},
-posts(){let a=myPosts().filter(p=>hit(p.title,p.text,p.client,p.contract,p.chan,p.kind));
+posts(){let a=myPosts().filter(p=>hit(p.title,p.text,p.client,p.contract,p.chan,p.kind,p.includes));
+ if(seg==='run')return list(by(a.filter(running),'ends',1),postCard,'Сейчас нет вышедшей рекламы с действующим сроком.');
  a=seg==='closed'?a.filter(p=>['closed','rejected'].includes(pst(p))):a.filter(p=>!['closed','rejected'].includes(pst(p)));
  return list(by(a,'date',1),postCard,'Здесь пока нет материалов.')},
 log(){const a=D.log.filter(l=>(!seg||l.who===seg)&&hit(l.text,nm(l.who)));
@@ -181,7 +188,7 @@ const pushOn=()=>canPush()&&Notification.permission==='granted'&&localStorage.ge
 const notifyHint=()=>pushOn()?'':h`<section><h2>Уведомления на это устройство</h2>${canPush()?h`<p>Новые задачи и заявки будут приходить, даже когда сайт закрыт.</p><p style="margin-top:10px"><button class="btn" data-a="push">Включить уведомления</button></p>`:ios()?h`<ol class="steps"><li>Откройте этот сайт в Safari и нажмите «Поделиться».</li><li>Выберите «На экран Домой».</li><li>Откройте сайт с появившейся иконки, войдите и включите уведомления.</li></ol>`:h`<p>Этот браузер не поддерживает уведомления. Откройте сайт в Chrome.</p>`}</section>`;
 const SEG={tasks:()=>[['','Открытые'],['done','Готовые'],['mine','Поставил я']],
  money:()=>[['','Заявки'],['closed','Закрытые'],...(books()?[['ops','Приход и расход'],['debts','Долги'],['barter','Взаиморасчёты']]:[])],
- posts:()=>[['','В работе'],['closed','Вышли и отклонены']],
+ posts:()=>[['','В работе'],['run','Действует сейчас'],['closed','Вышли и отклонены']],
  log:()=>[['','Все'],...D.profiles.map(p=>[p.id,p.name])],staff:()=>[['','Сотрудники'],['roles','Должности']],notices:()=>[['','Последние']]};
 const ACT={home:()=>[['req','Заявка на деньги']],tasks:()=>[['task','Новая задача']],
  money:()=>seg==='ops'?(can('ops')?[['in','Записать приход'],['out','Записать расход']]:[]):seg==='debts'?(can('ops')?[['debt','Записать долг']]:[]):seg==='barter'?(can('ops')?[['barter','Новый взаиморасчёт']]:[]):[['req','Заявка на деньги']],
@@ -222,8 +229,8 @@ function detail(){
  ${s==='approved'&&can('pay')?h`<button class="btn p" data-a="form" data-f="pay" data-id="${id}">Выплатить</button>`:''}
  ${s==='report'&&can('pay')?h`<button class="btn p" data-a="accept" data-id="${id}">Принять отчёт и закрыть</button>`:''}
  ${s==='rejected'&&r.by===uid?h`<button class="btn p" data-a="form" data-f="req" data-id="${id}">Исправить и отправить снова</button>`:''}`},
- posts:()=>{const s=pst(r);return h`${hd(r.title)}${chain(r,1)}${dl([['Состояние',PL[s][0]],['Где выйдет',r.chan],['Когда',fd(r.date)],['Автор',nm(r.by)],['Вид',r.kind],['Клиент',r.client],['Договор',r.contract],['Текст',r.text],['Обоснование',r.why],...dec(r),['Вышло',r.published&&ft(r.published.at)]])}
- ${r.published?.link?h`<a href="${r.published.link}" target="_blank" rel="noopener">Открыть публикацию</a>`:''}${pics(r.files)}${r.contract_files?.length?h`<h3>Договор</h3>${pics(r.contract_files)}`:''}${decide('posts',r)}
+ posts:()=>{const s=pst(r);return h`${hd(r.title)}${chain(r,1)}${dl([['Состояние',PL[s][0]],['Где выйдет',r.chan],['Когда',!r.ends&&fd(r.date)],['Автор',nm(r.by)],['Вид',r.kind],['Клиент',r.client],['Договор',r.contract],['Куплена',r.bought&&fd(r.bought)],['Срок действия',r.ends&&h`${span(r)}, ${termNote(r)}`],['Сумма',price(r)&&money(price(r).sum)],['Тариф',price(r)?.tariff],['Что входит',r.includes],['Текст',r.text],['Обоснование',r.why],...dec(r),['Вышло',r.published&&ft(r.published.at)]])}
+ ${r.published?.link?h`<a href="${r.published.link}" target="_blank" rel="noopener">Открыть публикацию</a>`:''}${pics(r.files)}${r.contract_files?.length&&(can('prices')||r.by===uid)?h`<h3>Договор</h3>${pics(r.contract_files)}`:''}${decide('posts',r)}
  ${s==='approved'&&canPub(r)?h`<button class="btn p" data-a="form" data-f="pub" data-id="${id}">Отметить публикацию</button>`:''}
  ${s==='rejected'&&r.by===uid?h`<button class="btn p" data-a="form" data-f="post" data-id="${id}">Исправить и отправить снова</button>`:''}`},
  tasks:()=>{const q=D.requests.find(x=>x.task===id);return h`${hd(r.title)}${dl([['Состояние',TL[r.st][0]],['Кому',nm(r.to)],['Поставил',nm(r.by)+', '+ft(r.at)],['Срок',fd(r.due)],['Подробности',r.note],['Готово',r.done_at&&ft(r.done_at)]])}
@@ -265,9 +272,10 @@ op(s){const i=s.f==='in';return[i?'Записать приход':'Записа�
   const sum=sumOf('fsum');await rpc('op_add',{p_type:s.f,p_sum:sum,p_who:val('fwho'),p_what:val('fwhat'),p_cat:val('fcat'),p_method:val('fmethod'),p_doc:val('fdoc'),p_date:val('fdate'),p_files:await upload('money')});return'Записано'}]},
 void(s){const o=get('ops',s.id);return['Отменить запись',h`<p>${o.what}, ${money(o.sum)}</p>${area('fwhy','Причина отмены')}<p class="s">Запись останется в списке зачёркнутой и не войдёт в суммы.</p>`,'Отменить запись',async()=>{
   await rpc('op_void',{p_id:o.id,p_why:val('fwhy')});return'Запись отменена'}]},
-post(s){const p=get('posts',s.id);return['Реклама или пост',h`${sel('fkind','Вид',[['Пост','Пост'],['Реклама','Реклама: нужен договор']],p?.kind)}${inp('ftitle','Название',p?.title,{p:'Акция для АЗС, пост в ленту'})}<div class="two">${sel('fchan','Где выйдет',CHAN,p?.chan)}${inp('fdate','Дата выхода',p?.date??day(),{t:'date'})}</div><div id="adv" ${p?.kind==='Реклама'?'':new H('hidden')} style="display:grid;gap:16px"><div class="two">${inp('fclient','Клиент',p?.client,{opt:1})}${inp('fcontract','Номер договора',p?.contract,{opt:1})}</div>${pics(p?.contract_files)}${upl('Файл договора','fdog')}</div>${area('ftext','Текст поста или ролика',p?.text)}${area('fwhy','Обоснование: зачем и что это даст',p?.why)}${pics(p?.files)}${upl('Макет, фото')}`,'Отправить на согласование',async()=>{
+post(s){const p=get('posts',s.id),ad0=p?.kind==='Реклама',pm=p&&price(p);return['Реклама или пост',h`${sel('fkind','Вид',[['Пост','Пост'],['Реклама','Реклама: нужен договор']],p?.kind)}${inp('ftitle','Название',p?.title,{p:'Акция для АЗС, пост в ленту'})}<div class="two">${sel('fchan','Где выйдет',CHAN,p?.chan)}<div id="pdate" ${ad0?new H('hidden'):''}>${inp('fdate','Дата выхода',p?.date??day(),{t:'date'})}</div></div><div id="adv" ${p?.kind==='Реклама'?'':new H('hidden')} style="display:grid;gap:16px"><div class="two">${inp('fclient','Клиент',p?.client,{opt:1})}${inp('fcontract','Номер договора',p?.contract,{opt:1})}</div>${pics(p?.contract_files)}${upl('Файл договора','fdog')}<div class="two">${inp('fbought','Дата покупки',p?.bought??day(),{t:'date',opt:1})}${inp('fadsum','Сумма, сомони',pm?.sum,{m:1,opt:1})}</div><div class="two">${inp('fstarts','Действует с',p?.starts,{t:'date',opt:1})}${inp('fends','Действует по',p?.ends,{t:'date',opt:1})}</div>${inp('ftariff','Тариф',pm?.tariff,{opt:1,p:'Стандарт, 40 сомони за выход'})}${area('fincl','Что входит',p?.includes,{opt:1,p:'60 выходов ролика по 30 секунд, 2 поста в Instagram'})}</div>${area('ftext','Текст поста или ролика',p?.text)}${area('fwhy','Обоснование: зачем и что это даст',p?.why)}${pics(p?.files)}${upl('Макет, фото')}`,'Отправить на согласование',async()=>{
   const ad=val('fkind')==='Реклама';need(!ad||(val('fclient')&&val('fcontract')&&(p?.contract_files?.length||$('fdog').files.length)),'Для рекламы нужны клиент, номер договора и файл договора');
-  await rpc('post_save',{p_id:orNull(p?.id),p_kind:val('fkind'),p_title:val('ftitle'),p_chan:val('fchan'),p_date:val('fdate'),p_client:ad?val('fclient'):'',p_contract:ad?val('fcontract'):'',p_text:val('ftext'),p_why:val('fwhy'),p_files:[...(p?.files||[]),...await upload('posts')],p_contract_files:ad?[...(p?.contract_files||[]),...await upload('posts','fdog')]:[]});return'Отправлено на согласование'}]},
+  let sum=null;if(ad){need(val('fbought')&&val('fstarts')&&val('fends'),'Укажите дату покупки и срок действия');need(val('fends')>=val('fstarts'),'Срок действия заканчивается раньше, чем начинается');need(val('fadsum')!==''&&num(val('fadsum'))>=0,'Укажите сумму рекламы числом');need(val('ftariff')&&val('fincl'),'Укажите тариф и что входит в рекламу');sum=num(val('fadsum'))}
+  await rpc('post_save',{p_id:orNull(p?.id),p_kind:val('fkind'),p_title:val('ftitle'),p_chan:val('fchan'),p_date:ad?val('fstarts'):val('fdate'),p_bought:ad?val('fbought'):null,p_starts:ad?val('fstarts'):null,p_ends:ad?val('fends'):null,p_includes:ad?val('fincl'):'',p_sum:sum,p_tariff:ad?val('ftariff'):'',p_client:ad?val('fclient'):'',p_contract:ad?val('fcontract'):'',p_text:val('ftext'),p_why:val('fwhy'),p_files:[...(p?.files||[]),...await upload('posts')],p_contract_files:ad?[...(p?.contract_files||[]),...await upload('contracts','fdog')]:[]});return'Отправлено на согласование'}]},
 pub(s){const p=get('posts',s.id);return['Публикация: '+p.title,inp('flink',p.chan==='Эфир'?'Ссылка, если есть':'Ссылка на публикацию',null,{opt:p.chan==='Эфир',p:'https://'}),'Отметить публикацию',async()=>{await rpc('post_publish',{p_id:p.id,p_link:val('flink')});return'Отмечено'}]},
 task(s){const t=get('tasks',s.id);return[t?'Изменить задачу':'Новая задача',h`${inp('ftitle','Что сделать',t?.title)}${area('fnote','Подробности',t?.note,{opt:1})}<div class="two">${sel('fto','Кому',people(),t?.to)}${inp('fdue','Срок',t?.due,{t:'date',opt:1})}</div>${sel('fbuy','Нужны деньги?',[['','Нет'],['1','Да, понадобится заявка']],t?.buy?'1':'')}`,t?'Сохранить':'Отправить задачу',async()=>{
   await rpc('task_save',{p_id:orNull(t?.id),p_title:val('ftitle'),p_note:val('fnote'),p_to:val('fto'),p_due:orNull(val('fdue')),p_buy:!!val('fbuy'),p_urgent:!!t?.urgent});return t?'Сохранено':'Задача отправлена'}]},
@@ -355,7 +363,7 @@ attach:async d=>{if(!$('ffile').files.length)return toast('Выберите фа
 accept:async d=>{await rpc('request_accept',{p_id:d.id});close();toast('Заявка закрыта')},
 copy:async()=>{const a=by(D.ops.filter(o=>o.date.startsWith(month)&&!o.void),'date',1),t=[['Дата','Тип','Сумма','Кому или от кого','За что','Статья','Способ','Документ'],...a.map(o=>[o.date,o.type==='in'?'Приход':'Расход',String(o.sum).replace('.',','),o.who,o.what,o.cat,o.method,o.doc])].map(r=>r.map(x=>{x=String(x??'').replace(/[\t\n]/g,' ');return /^[=+@-]/.test(x)?"'"+x:x}).join('\t')).join('\n');try{await navigator.clipboard.writeText(t);toast('Скопировано, можно вставить в Excel')}catch{toast('Не удалось скопировать')}}};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(!f)return;const r=f(b.dataset,b);if(r?.then){if(b.dataset.a!=='split')b.disabled=true;try{await r}catch(x){console.error(x);toast(x?.msg||'Не сохранилось. Проверьте связь и попробуйте ещё раз.')}finally{if(b.dataset.a!=='split')b.disabled=false}}});
-document.addEventListener('change',e=>{if(e.target.checked&&e.target.id==='fr_pay')$('fr_money_see').checked=true;if(e.target.checked&&e.target.id==='fr_publish')$('fr_posts').checked=true;if(e.target.id==='fkind'&&$('adv'))$('adv').hidden=e.target.value!=='Реклама';if(e.target.id==='month'){month=e.target.value;render()}});
+document.addEventListener('change',e=>{if(e.target.checked&&e.target.id==='fr_pay')$('fr_money_see').checked=true;if(e.target.checked&&e.target.id==='fr_publish')$('fr_posts').checked=true;if(e.target.id==='fkind'&&$('adv'))$('pdate').hidden=!($('adv').hidden=e.target.value!=='Реклама');if(e.target.id==='month'){month=e.target.value;render()}});
 $('q').addEventListener('input',render);
 
 
