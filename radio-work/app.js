@@ -49,7 +49,7 @@ async function load(t){
  for(let i=0;;i+=1000){let q=sb.from(t).select('*').order(key,{ascending:false});if(key==='at')q=q.order('id');q=LIM[t]?q.limit(LIM[t]):q.range(i,i+999);const{data,error}=await q;if(error)throw error;out=out.concat(data);if(LIM[t]||data.length<1000)break}
  D[t]=out}
 const need4=()=>Object.keys(D).filter(t=>(t!=='log'||role==='admin')&&(t!=='ops'||books()));
-async function loadAll(){try{await Promise.all(need4().map(load));$('note').hidden=true}catch(e){console.error(e);off('Не удалось обновить данные. Проверьте интернет.')}
+async function loadAll(){try{if(!D.roles.length)await load('roles');await Promise.all(need4().map(load));$('note').hidden=true}catch(e){console.error(e);off('Не удалось обновить данные. Проверьте интернет.')}
  const p=who(uid);if(p){me=p;role=p.role}else if($('note').hidden&&!p)return A.out();render()}
 const off=t=>{$('note').textContent=t;$('note').hidden=false};
 let tt;const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,3200)};
