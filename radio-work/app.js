@@ -10,7 +10,7 @@ const put=(el,x)=>{el.innerHTML=esc(x)};
 const URL0='https://tuknrzldicrevmvsuwea.supabase.co',KEY='sb_publishable_U9BKX-9j1AllW6WdYYeE8w_K_GC8Ypv';
 const sb=supabase.createClient(URL0,KEY);
 /* должности лежат в базе, права там же и проверяются */
-const RIGHTS=[['tasks_all','Видит задачи всех сотрудников'],['money_see','Видит все заявки, приход и расход'],['pay','Выдаёт одобренные деньги, записывает приход и расход'],['posts','Видит рекламу и посты, готовит новые'],['publish','Отмечает выход любой одобренной публикации'],['prices','Видит всю рекламу с суммами, тарифами и договорами']];
+const RIGHTS=[['tasks_all','Видит задачи всех сотрудников'],['money_see','Видит все заявки, приход и расход'],['pay','Выдаёт одобренные деньги, записывает приход и расход'],['posts','Видит рекламу и посты, готовит новые'],['publish','Отмечает выход любой одобренной публикации'],['prices','Видит всю рекламу с суммами, тарифами и договорами'],['ideas','Одобряет предложения сотрудников, снимает их с эфира и возвращает'],['pick','Отбирает посты до директора и админа']];
 const rdef=k=>D.roles.find(r=>r.key===k);
 const rn=k=>rdef(k)?.name||'Сотрудник';
 const low=t=>t[0].toLowerCase()+t.slice(1);
@@ -20,7 +20,7 @@ const PAY=['Касса','Банк','Карта Хумо','Подотчёт'];
 const CAT={in:['Реклама','Спонсорство','Начальный остаток','Прочее'],out:['Офис','Зарплата','Реклама и SMM','Техника','Музыка и права','Транспорт','Налоги','Прочее']};
 const CHAN=['Instagram','Telegram','Эфир','Сайт'];
 
-const D={roles:[],profiles:[],settings:[],tasks:[],requests:[],posts:[],ad_money:[],ops:[],deals:[],deal_items:[],deal_moves:[],log:[],notices:[]};
+const D={roles:[],profiles:[],people_info:[],birthdays:[],settings:[],tasks:[],requests:[],posts:[],ad_money:[],ideas:[],ops:[],deals:[],deal_items:[],deal_moves:[],log:[],notices:[]};
 let me=null,role=null,uid=null,tab='home',seg='',month='',plan=null,sheet=null,ready=false,chan=null;
 const urls={};
 const two=n=>String(n).padStart(2,'0');
@@ -45,10 +45,10 @@ async function api(action,b={}){
 async function rpc(fn,args){const{data,error}=await sb.rpc(fn,args);if(error)fail(error);api('flush').catch(()=>{});await loadAll();return data}
 const LIM={log:500,notices:100};
 async function load(t){
- let out=[];const key=t==='roles'?'key':t==='ad_money'?'post':t==='log'||t==='notices'||t==='settings'||t==='profiles'?'id':'at';
+ let out=[];const key=t==='roles'?'key':t==='ad_money'?'post':t==='log'||t==='notices'||t==='settings'||t==='profiles'||t==='people_info'||t==='birthdays'?'id':'at';
  for(let i=0;;i+=1000){let q=sb.from(t).select('*').order(key,{ascending:false});if(key==='at')q=q.order('id');q=LIM[t]?q.limit(LIM[t]):q.range(i,i+999);const{data,error}=await q;if(error)throw error;out=out.concat(data);if(LIM[t]||data.length<1000)break}
  D[t]=out}
-const need4=()=>Object.keys(D).filter(t=>(t!=='log'||role==='admin')&&(!/^(ops|deal)/.test(t)||books()));
+const need4=()=>Object.keys(D).filter(t=>(!['log','people_info'].includes(t)||role==='admin')&&(!/^(ops|deal)/.test(t)||books()));
 async function loadAll(){try{if(!D.roles.length)await load('roles');await Promise.all(need4().map(load));$('note').hidden=true}catch(e){console.error(e);off('Не удалось обновить данные. Проверьте интернет.')}
  const p=who(uid);if(p){me=p;role=p.role}else if($('note').hidden&&!p)return A.out();render()}
 const off=t=>{$('note').textContent=t;$('note').hidden=false};
@@ -57,24 +57,26 @@ let tt;const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTim
 /* согласование */
 const okd=r=>r.ok_director?.v===false||r.ok_admin?.v===false?false:
  r.ok_director?.v&&r.ok_admin?.v?true:!!(r.one&&APPR.some(a=>r[OK[a]]?.v&&r[OK[a]].who!==r.by));
-const rej=r=>r.ok_director?.v===false||r.ok_admin?.v===false;
+const rej=r=>r.ok_program?.v===false||r.ok_director?.v===false||r.ok_admin?.v===false;
 const st=r=>rej(r)?'rejected':!okd(r)?'pending':r.closed?'closed':r.paid?(r.files?.length?'report':'paid'):'approved';
-const pst=p=>rej(p)?'rejected':!okd(p)?'pending':p.published?'closed':'approved';
+const toPick=p=>p.kind==='Пост'&&p.screen&&!p.ok_program&&!p.ok_director&&!p.ok_admin&&!rej(p)&&D.profiles.some(u=>u.active&&u.id!==p.by&&rdef(u.role)?.perms.includes('pick'));
+const mayPick=p=>can('pick')&&p.by!==uid&&toPick(p);
+const pst=p=>rej(p)?'rejected':toPick(p)?'pick':!okd(p)?'pending':p.published?'closed':'approved';
 const RL={pending:['На согласовании','wait'],rejected:['Отклонено','no'],approved:['К выплате','ok'],paid:['Ждём чек','wait'],report:['Чек на проверке','wait'],closed:['Закрыто','end']};
-const PL={pending:['На согласовании','wait'],rejected:['Отклонено','no'],approved:['Можно публиковать','ok'],closed:['Опубликовано','end']};
+const PL={pick:['На отборе','wait'],pending:['На согласовании','wait'],rejected:['Отклонено','no'],approved:['Можно публиковать','ok'],closed:['Опубликовано','end']};
 const TL={new:['Новая','wait'],doing:['В работе','ok'],done:['Готово','end']};
 const tag=x=>h`<span class="tag ${x[1]}">${x[0]}</span>`;
-const mayAct=r=>boss()&&!r[OK[role]]&&!okd(r)&&!rej(r);
+const mayAct=r=>boss()&&!toPick(r)&&!r[OK[role]]&&!okd(r)&&!rej(r);
 function chain(r,post){
  const a=APPR.map(k=>{const o=r[OK[k]];return[AN[k],o?(o.v?'y':'n'):okd(r)?'x':rej(r)?'':'w']});
  const s=post?pst(r):st(r);
  const tail=post?[['Публикация',s==='closed'?'y':s==='approved'?'w':'']]:[['Выплата',r.paid?'y':s==='approved'?'w':''],['Чек',s==='closed'?'y':s==='paid'||s==='report'?'w':'']];
  const word={y:'готово',n:'отказ',w:'ожидает',x:'не требуется'};
- return h`<ol class="chain">${[[post?'Материал':'Заявка','y'],...a,...tail].map(([t,c])=>h`<li class="${c}" title="${word[c]||'позже'}">${t}</li>`)}</ol>`;
+ return h`<ol class="chain">${[[post?'Материал':'Заявка','y'],...(post&&r.screen&&(r.ok_program||toPick(r))?[['Отбор',r.ok_program?(r.ok_program.v?'y':'n'):'w']]:[]),...a.map(x=>post&&toPick(r)&&x[1]==='w'?[x[0],'']:x),...tail].map(([t,c])=>h`<li class="${c}" title="${word[c]||'позже'}">${t}</li>`)}</ol>`;
 }
 
 /* карточки */
-const decide=(col,r)=>mayAct(r)?h`<div class="row"><button class="btn g" data-a="yes" data-c="${col}" data-id="${r.id}">Одобрить</button><button class="btn r" data-a="form" data-f="no" data-c="${col}" data-id="${r.id}">Отклонить</button></div>`:'';
+const decide=(col,r)=>col==='posts'&&mayPick(r)?h`<div class="row"><button class="btn g" data-a="pick" data-id="${r.id}">Пропустить дальше</button><button class="btn r" data-a="form" data-f="no" data-c="posts" data-v="pick" data-id="${r.id}">Отклонить</button></div>`:mayAct(r)?h`<div class="row"><button class="btn g" data-a="yes" data-c="${col}" data-id="${r.id}">Одобрить</button><button class="btn r" data-a="form" data-f="no" data-c="${col}" data-id="${r.id}">Отклонить</button></div>`:'';
 const reqCard=r=>h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="requests" data-id="${r.id}">№ ${r.n}. ${r.title}</button><span class="sum">${money(r.sum)}</span></div>
 <div class="row sp"><small>${nm(r.by)}, ${fd(r.at)}</small>${tag(RL[st(r)])}</div><p>${r.why}</p>${chain(r)}${decide('requests',r)}
 ${st(r)==='approved'&&can('pay')?h`<div><button class="btn p" data-a="form" data-f="pay" data-id="${r.id}">Выплатить</button></div>`:''}
@@ -89,6 +91,16 @@ const daysLeft=p=>Math.round((new Date(p.ends+'T00:00')-new Date(day()+'T00:00')
 const running=p=>p.kind==='Реклама'&&p.ends&&pst(p)==='closed'&&daysLeft(p)>=0;
 const ddays=n=>n+' '+(n%10===1&&n%100!==11?'день':n%10>1&&n%10<5&&(n%100<10||n%100>20)?'дня':'дней');
 const termNote=p=>{const n=daysLeft(p);return p.starts>day()?h`ещё не началась`:n<0?h`<span class="late">срок закончился</span>`:n===0?h`<span class="late">последний день</span>`:n<=3?h`<span class="late">осталось ${ddays(n)}</span>`:h`осталось ${ddays(n)}`};
+const IL={pending:['На рассмотрении','wait'],rejected:['Отклонено','no'],on:['Одобрено','ok'],off:['Снято с эфира','end']};
+const IK=['Трек','Рубрика','Программа','Гость','Джингл','Другое'];
+const ideaAct=i=>i.st==='pending'&&can('ideas')&&i.by!==uid;
+const ideaBtns=i=>!can('ideas')?'':i.st==='on'?h`<div class="row"><button class="btn r" data-a="form" data-f="ino" data-v="off" data-id="${i.id}">Снять с эфира</button></div>`:i.by===uid?'':h`<div class="row"><button class="btn g" data-a="iyes" data-id="${i.id}">${i.st==='off'?'Вернуть в эфир':'Одобрить'}</button>${i.st==='pending'?h`<button class="btn r" data-a="form" data-f="ino" data-v="rejected" data-id="${i.id}">Отклонить</button>`:''}</div>`;
+const ideaCard=i=>h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="ideas" data-id="${i.id}">${i.title}</button>${tag(IL[i.st])}</div>
+<small>${i.kind}, ${nm(i.by)}, ${fd(i.at)}</small><p>${i.why}</p>${i.decided?.why?h`<small>${i.st==='on'?'Комментарий':'Причина'}: ${i.decided.why}</small>`:''}${ideaBtns(i)}</article>`;
+const bdays=()=>{const y=+day().slice(0,4),t=new Date(day()+'T00:00');return D.birthdays.filter(b=>who(b.id)?.active&&b.id!==uid).map(b=>{const[m,d]=b.md.split('-').map(Number);let x=new Date(y,m-1,d);if(x<t)x=new Date(y+1,m-1,d);return{id:b.id,x,n:Math.round((x-t)/864e5)}}).filter(b=>b.n<=30).sort((a,b)=>a.n-b.n)};
+const bdayBox=()=>{const a=bdays();return a.length?h`<section><h2>Дни рождения</h2><div class="list">${a.map(b=>h`<div class="it"><div class="h"><b>${who(b.id).name}</b><span class="tag ${b.n?'end':'ok'}">${b.n===0?'сегодня':b.n===1?'завтра':fd(day(b.x))}</span></div></div>`)}</div></section>`:''};
+const pinfo=id=>D.people_info.find(x=>x.id===id);
+const info=id=>{const i=pinfo(id);return[i?.sex&&'Пол: '+low(i.sex),i?.born&&'дата рождения: '+new Date(i.born+'T00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})].filter(Boolean).join(', ').replace(/^д/,'Д')};
 const canPub=p=>p.by===uid||can('publish');
 const taskCard=t=>h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="tasks" data-id="${t.id}">${t.title}</button>${tag(TL[t.st])}</div>
 <small>${t.to===uid?'От: '+nm(t.by):'Кому: '+nm(t.to)}${t.due?h`, <span class="${t.st!=='done'&&t.due<day()?'late':''}">до ${fd(t.due)}</span>`:''}${t.urgent?h`, <span class="late">срочно</span>`:''}</small>
@@ -99,11 +111,11 @@ const list=(a,f,e)=>h`<div class="list">${a.length?a.map(f):h`<p class="empty">$
 const myReq=()=>books()?D.requests:D.requests.filter(r=>r.by===uid);
 const myPosts=()=>D.posts;
 const myTasks=()=>boss()?D.tasks:D.tasks;
-const TABS=()=>[['home','Сегодня'],['tasks','Задачи'],['money','Деньги'],...(can('posts')||can('prices')?[['posts','Реклама']]:[]),...(role==='admin'?[['staff','Люди'],['log','Журнал']]:[])];
+const TABS=()=>[['home','Сегодня'],['tasks','Задачи'],['money','Деньги'],...(can('posts')||can('prices')?[['posts','Реклама']]:[]),['ideas','Идеи'],...(role==='admin'?[['staff','Люди'],['log','Журнал']]:[])];
 function waiting(){
- const o={req:[],post:[],task:D.tasks.filter(t=>t.to===uid&&t.st!=='done')};
+ const o={idea:D.ideas.filter(ideaAct),req:[],post:[],task:D.tasks.filter(t=>t.to===uid&&t.st!=='done')};
  for(const r of D.requests){const s=st(r);if(mayAct(r)||(can('pay')&&(s==='approved'||s==='report'))||(r.by===uid&&(s==='rejected'||s==='paid')))o.req.push(r)}
- for(const p of D.posts){const s=pst(p);if(mayAct(p)||(p.by===uid&&(s==='rejected'||s==='approved')))o.post.push(p)}
+ for(const p of D.posts){const s=pst(p);if(mayAct(p)||mayPick(p)||(p.by===uid&&(s==='rejected'||s==='approved')))o.post.push(p)}
  return o}
 const live=()=>D.ops.filter(o=>!o.void);
 const tot=(a,t)=>a.filter(o=>o.type===t).reduce((s,o)=>s+(+o.sum||0),0);
@@ -114,16 +126,17 @@ const mname=m=>new Date(m+'-01T00:00').toLocaleDateString('ru-RU',{month:'long',
 
 const V={
 home(){
- const w=waiting(),n=w.req.length+w.post.length+w.task.length;
+ const w=waiting(),n=w.req.length+w.post.length+w.task.length+w.idea.length;
  const main=h`${w.req.length?h`<section><h2>Деньги: нужны ваши действия</h2>${list(by(w.req,'at'),reqCard)}</section>`:''}
  ${w.post.length?h`<section><h2>Реклама и посты: нужны ваши действия</h2>${list(by(w.post,'at'),postCard)}</section>`:''}
+ ${w.idea.length?h`<section><h2>Предложения: нужно ваше решение</h2>${list(by(w.idea,'at'),ideaCard)}</section>`:''}
  ${w.task.length?h`<section><h2>Ваши задачи</h2>${list(by(w.task,'at'),taskCard)}</section>`:''}
  ${n?'':h`<section><div class="list"><p class="empty">Сейчас от вас ничего не ждут.</p></div></section>`}`;
- if(!books())return h`${main}${notifyHint()}`;
+ if(!books())return h`${main}${bdayBox()}${notifyHint()}`;
  const m=live().filter(o=>o.date.slice(0,7)===day().slice(0,7)),open=D.tasks.filter(t=>t.st!=='done');
  const load=D.profiles.map(p=>[p.name,open.filter(t=>t.to===p.id).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
  const late=open.filter(t=>t.due&&t.due<day());
- return h`<div class="cols"><div>${main}${notifyHint()}</div><div><section><h2>Деньги, ${mname(day().slice(0,7))}</h2>${nums(m)}</section><section><h2>Остаток сейчас</h2>${rest()}</section>${debtsBox()}
+ return h`<div class="cols"><div>${main}${bdayBox()}${notifyHint()}</div><div><section><h2>Деньги, ${mname(day().slice(0,7))}</h2>${nums(m)}</section><section><h2>Остаток сейчас</h2>${rest()}</section>${debtsBox()}
  ${boss()?h`<section><h2>Открытые задачи у сотрудников</h2>${load.length?bars(load):h`<p class="s">Открытых задач нет.</p>`}${late.length?h`<p class="late" style="margin-top:12px">Просрочено: ${late.length}</p>`:''}</section>`:''}</div></div>`},
 tasks(){let a=myTasks().filter(t=>hit(t.title,t.note,nm(t.to)));
  a=seg==='done'?a.filter(t=>t.st==='done'):seg==='mine'?a.filter(t=>t.by===uid):a.filter(t=>t.st!=='done');
@@ -144,10 +157,12 @@ posts(){let a=myPosts().filter(p=>hit(p.title,p.text,p.client,p.contract,p.chan,
  if(seg==='run')return list(by(a.filter(running),'ends',1),postCard,'Сейчас нет вышедшей рекламы с действующим сроком.');
  a=seg==='closed'?a.filter(p=>['closed','rejected'].includes(pst(p))):a.filter(p=>!['closed','rejected'].includes(pst(p)));
  return list(by(a,'date',1),postCard,'Здесь пока нет материалов.')},
+ideas(){const a=D.ideas.filter(i=>hit(i.title,i.why,i.kind,nm(i.by))&&(seg==='mine'?i.by===uid:seg==='on'?i.st==='on':seg==='no'?['rejected','off'].includes(i.st):i.st==='pending'));
+ return list(by(a,'at'),ideaCard,seg==='on'?'Одобренных предложений пока нет.':seg==='no'?'Здесь пусто.':'Новых предложений нет. Предложите трек, рубрику или гостя.')},
 log(){const a=D.log.filter(l=>(!seg||l.who===seg)&&hit(l.text,nm(l.who)));
  return list(a,l=>h`<article class="it" style="gap:2px"><h3>${l.text}</h3><small>${nm(l.who)}, ${ft(l.at)}</small></article>`,'Записей нет.')},
 staff(){if(seg==='roles')return list([...D.roles].filter(r=>hit(r.name,r.about)).sort(rsort),r=>h`<article class="it"><div class="h">${r.base?h`<h3>${r.name}</h3>`:h`<button class="open" data-a="form" data-f="role" data-id="${r.key}">${r.name}</button>`}<small>${D.profiles.filter(p=>p.role===r.key&&p.active).length} чел.</small></div>${r.about?h`<p>${r.about}</p>`:''}<small>${rights(r)}</small></article>`,'Ничего не найдено.');
- return list([...D.profiles].filter(p=>hit(p.name,p.login,rn(p.role))).sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name,'ru')),p=>h`<article class="it"><div class="h"><button class="open" data-a="form" data-f="user" data-id="${p.id}">${p.name}</button>${p.active?h`<span class="tag ok">Вход включён</span>`:h`<span class="tag no">Вход отключён</span>`}</div><small>${rn(p.role)}, логин: ${p.login}</small></article>`,'Сотрудников нет.')},
+ return list([...D.profiles].filter(p=>hit(p.name,p.login,rn(p.role))).sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name,'ru')),p=>h`<article class="it"><div class="h"><button class="open" data-a="form" data-f="user" data-id="${p.id}">${p.name}</button>${p.active?h`<span class="tag ok">Вход включён</span>`:h`<span class="tag no">Вход отключён</span>`}</div><small>${rn(p.role)}, логин: ${p.login}</small>${info(p.id)?h`<small>${info(p.id)}</small>`:''}</article>`,'Сотрудников нет.')},
 notices(){return list(D.notices,n=>h`<article class="it ${n.read_at?'':'new'}" style="gap:2px"><button class="open" data-a="go" data-t="${n.tab}" data-r="${n.ref}">${n.title}</button><p>${n.body}</p><small>${ft(n.at)}</small></article>`,'Уведомлений пока нет.')}};
 /* долги и взаиморасчёты */
 const KIND=['Споты','Джинглы','Рубрики','Посты','Товар','Услуги','Деньги','Другое'];
@@ -189,18 +204,19 @@ const notifyHint=()=>pushOn()?'':h`<section><h2>Уведомления на эт
 const SEG={tasks:()=>[['','Открытые'],['done','Готовые'],['mine','Поставил я']],
  money:()=>[['','Заявки'],['closed','Закрытые'],...(books()?[['ops','Приход и расход'],['debts','Долги'],['barter','Взаиморасчёты']]:[])],
  posts:()=>[['','В работе'],['run','Действует сейчас'],['closed','Вышли и отклонены']],
+ ideas:()=>[['','На рассмотрении'],['on','Одобрено'],['no','Отклонено и снято'],['mine','Мои']],
  log:()=>[['','Все'],...D.profiles.map(p=>[p.id,p.name])],staff:()=>[['','Сотрудники'],['roles','Должности']],notices:()=>[['','Последние']]};
-const ACT={home:()=>[['req','Заявка на деньги']],tasks:()=>[['task','Новая задача']],
+const ACT={home:()=>[['req','Заявка на деньги'],['idea','Предложить идею']],tasks:()=>[['task','Новая задача']],
  money:()=>seg==='ops'?(can('ops')?[['in','Записать приход'],['out','Записать расход']]:[]):seg==='debts'?(can('ops')?[['debt','Записать долг']]:[]):seg==='barter'?(can('ops')?[['barter','Новый взаиморасчёт']]:[]):[['req','Заявка на деньги']],
- posts:()=>can('posts')?[['post','Новый материал']]:[],log:()=>[],staff:()=>seg==='roles'?[['role','Добавить должность']]:[['user','Добавить сотрудника']],notices:()=>[]};
+ posts:()=>can('posts')?[['post','Новый материал']]:[],ideas:()=>[['idea','Предложить']],log:()=>[],staff:()=>seg==='roles'?[['role','Добавить должность']]:[['user','Добавить сотрудника']],notices:()=>[]};
 
 function render(){
  $('gate').hidden=!!role;$('app').hidden=!role;if(!role)return;
  const T=TABS();if(tab!=='notices'&&!T.some(t=>t[0]===tab))tab='home';
- const w=waiting(),cnt={tasks:w.task.length,money:w.req.length,posts:w.post.length};
+ const w=waiting(),cnt={tasks:w.task.length,money:w.req.length,posts:w.post.length,ideas:w.idea.length};
  put($('nav'),T.map(([k,t])=>h`<button data-a="tab" data-v="${k}" ${k===tab?new H('aria-current="page"'):''}>${t}${cnt[k]?h`<i>${cnt[k]}</i>`:''}</button>`));
  put($('who'),h`<small>Вы вошли как</small><b>${me.name}</b>`);
- $('title').textContent={home:'Сегодня, '+fd(day()),tasks:'Задачи',money:'Деньги',posts:'Реклама и посты',log:'Журнал действий',staff:'Сотрудники',notices:'Уведомления'}[tab];
+ $('title').textContent={home:'Сегодня, '+fd(day()),tasks:'Задачи',money:'Деньги',posts:'Реклама и посты',ideas:'Идеи для эфира',log:'Журнал действий',staff:'Сотрудники',notices:'Уведомления'}[tab];
  const un=D.notices.filter(n=>!n.read_at).length;
  put($('acts'),[tab==='notices'?'':h`<button class="btn bell" data-a="tab" data-v="notices">Уведомления${un?h`<i>${un}</i>`:''}</button>`,...(ACT[tab]()).map(([f,t],i)=>h`<button class="btn ${tab==='home'?'':'p'}" data-a="form" data-f="${f}">${t}</button>`),role==='admin'&&tab==='home'?h`<button class="btn" data-a="form" data-f="set">Настройки</button>`:'']);
  $('brief').hidden=!(tab==='home'&&boss());
@@ -217,7 +233,7 @@ async function sign(a){a.forEach(f=>urls[f.path]='-');const{data}=await sb.stora
 const hd=t=>h`<div class="hd"><h2>${t}</h2><button type="button" data-a="close" aria-label="Закрыть">×</button></div>`;
 const dl=a=>h`<dl>${a.filter(x=>x[1]).map(([k,v])=>h`<dt>${k}</dt><dd>${v}</dd>`)}</dl>`;
 const dec=r=>APPR.map(a=>[r[OK[a]]?nm(r[OK[a]].who):AN[a],r[OK[a]]&&(r[OK[a]].v?'Одобрено':'Отклонено: '+r[OK[a]].why)+', '+ft(r[OK[a]].at)]);
-const upl=(t='Фото или PDF чека',id='ffile',req)=>h`<label class="fld">${t}<input class="f" type="file" id="${id}" accept="image/jpeg,image/png,image/webp,application/pdf" multiple ${req?new H('required'):''}></label>`;
+const upl=(t='Фото или PDF чека',id='ffile',req,more='')=>h`<label class="fld">${t}<input class="f" type="file" id="${id}" accept="image/jpeg,image/png,image/webp,application/pdf${more}" multiple ${req?new H('required'):''}></label>`;
 function detail(){
  const {c,id}=sheet,r=D[c].find(x=>x.id===id);if(!r)return close();
  if($('ffile')?.files.length)return;
@@ -229,10 +245,14 @@ function detail(){
  ${s==='approved'&&can('pay')?h`<button class="btn p" data-a="form" data-f="pay" data-id="${id}">Выплатить</button>`:''}
  ${s==='report'&&can('pay')?h`<button class="btn p" data-a="accept" data-id="${id}">Принять отчёт и закрыть</button>`:''}
  ${s==='rejected'&&r.by===uid?h`<button class="btn p" data-a="form" data-f="req" data-id="${id}">Исправить и отправить снова</button>`:''}`},
- posts:()=>{const s=pst(r);return h`${hd(r.title)}${chain(r,1)}${dl([['Состояние',PL[s][0]],['Где выйдет',r.chan],['Когда',!r.ends&&fd(r.date)],['Автор',nm(r.by)],['Вид',r.kind],['Клиент',r.client],['Договор',r.contract],['Куплена',r.bought&&fd(r.bought)],['Срок действия',r.ends&&h`${span(r)}, ${termNote(r)}`],['Сумма',price(r)&&money(price(r).sum)],['Тариф',price(r)?.tariff],['Что входит',r.includes],['Текст',r.text],['Обоснование',r.why],...dec(r),['Вышло',r.published&&ft(r.published.at)]])}
+ posts:()=>{const s=pst(r);return h`${hd(r.title)}${chain(r,1)}${dl([['Состояние',PL[s][0]],['Где выйдет',r.chan],['Когда',!r.ends&&fd(r.date)],['Автор',nm(r.by)],['Вид',r.kind],['Клиент',r.client],['Договор',r.contract],['Куплена',r.bought&&fd(r.bought)],['Срок действия',r.ends&&h`${span(r)}, ${termNote(r)}`],['Сумма',price(r)&&money(price(r).sum)],['Тариф',price(r)?.tariff],['Что входит',r.includes],['Текст',r.text],['Обоснование',r.why],[r.ok_program&&nm(r.ok_program.who),r.ok_program&&(r.ok_program.v?'Отобрано':'Отклонено: '+r.ok_program.why)+', '+ft(r.ok_program.at)],...dec(r),['Вышло',r.published&&ft(r.published.at)]])}
  ${r.published?.link?h`<a href="${r.published.link}" target="_blank" rel="noopener">Открыть публикацию</a>`:''}${pics(r.files)}${r.contract_files?.length&&(can('prices')||r.by===uid)?h`<h3>Договор</h3>${pics(r.contract_files)}`:''}${decide('posts',r)}
  ${s==='approved'&&canPub(r)?h`<button class="btn p" data-a="form" data-f="pub" data-id="${id}">Отметить публикацию</button>`:''}
  ${s==='rejected'&&r.by===uid?h`<button class="btn p" data-a="form" data-f="post" data-id="${id}">Исправить и отправить снова</button>`:''}`},
+ ideas:()=>h`${hd(r.title)}${dl([['Состояние',IL[r.st][0]],['Вид',r.kind],['Предлагает',nm(r.by)+', '+ft(r.at)],['Зачем эфиру',r.why],['Решение',r.decided&&nm(r.decided.who)+', '+ft(r.decided.at)],[r.st==='on'?'Комментарий':'Причина',r.decided?.why]])}
+ ${r.link?h`<a href="${r.link}" target="_blank" rel="noopener">Открыть ссылку</a>`:''}${pics(r.files)}${r.files.filter(f=>f.type==='audio/mpeg'&&urls[f.path]&&urls[f.path]!=='-').map(f=>h`<audio controls preload="none" src="${urls[f.path]}" style="width:100%" aria-label="${f.name}"></audio>`)}${ideaBtns(r)}
+ ${can('ideas')&&r.by===uid&&r.st!=='on'?h`<p class="s">По своему предложению решает другой человек.</p>`:''}
+ ${r.by===uid&&['pending','rejected'].includes(r.st)?h`<button class="btn" data-a="form" data-f="idea" data-id="${id}">${r.st==='rejected'?'Исправить и отправить снова':'Исправить'}</button>`:''}`,
  tasks:()=>{const q=D.requests.find(x=>x.task===id);return h`${hd(r.title)}${dl([['Состояние',TL[r.st][0]],['Кому',nm(r.to)],['Поставил',nm(r.by)+', '+ft(r.at)],['Срок',fd(r.due)],['Подробности',r.note],['Готово',r.done_at&&ft(r.done_at)]])}
  ${q?h`<button class="link" data-a="open" data-c="requests" data-id="${q.id}">Заявка № ${q.n} на ${money(q.sum)}</button>`:''}
  ${r.to===uid&&r.st==='done'?h`<button class="btn" data-a="tst" data-v="doing" data-id="${id}">Вернуть в работу</button>`:''}
@@ -265,7 +285,11 @@ req(s){const r=get('requests',s.id),t=get('tasks',s.task),it=get('deal_items',r?
  <div class="two">${inp('fsum','Сумма, сомони',r?.sum??(it&&leftOf(it)),{m:1})}${inp('fdue','Нужно к дате',r?.due??t?.due??day(),{t:'date'})}</div>${area('fwhy','Зачем это нужно',r?.why??t?.note??dd?.note,{p:'Обоснование увидят те, кто одобряет'})}
  <div class="two">${inp('fto','Кому платить',r?.pay_to??dd?.party,{opt:1,p:'Магазин, поставщик, человек'})}${sel('fmethod','Способ оплаты',PAY,r?.method)}</div>${lim?h`<p class="s">До ${money(lim)} достаточно одного одобрения.</p>`:''}`,'Отправить на согласование',async()=>{
   await rpc('request_save',{p_id:orNull(r?.id),p_kind:val('fkind'),p_title:val('ftitle'),p_sum:sumOf('fsum'),p_due:orNull(val('fdue')),p_why:val('fwhy'),p_pay_to:val('fto'),p_method:val('fmethod'),p_task:orNull(r?.task||t?.id),...(it?{p_item:it.id}:{})});return'Заявка отправлена'}]},
-no(s){const r=get(s.c,s.id);return['Отклонить: '+r.title,area('fwhy','Причина',null,{p:'Автор увидит её и сможет исправить'}),'Отклонить',async()=>{await rpc('decide',{p_kind:s.c,p_id:s.id,p_ok:false,p_why:val('fwhy')});return'Отклонено'}]},
+idea(s){const i=get('ideas',s.id);return['Предложение для эфира',h`${sel('fkind','Что предлагаете',IK,i?.kind)}${inp('ftitle','Название',i?.title,{p:'Исполнитель и песня, название рубрики, имя гостя'})}${inp('flink','Ссылка',i?.link,{opt:1,p:'https://'})}${area('fwhy','Зачем это эфиру',i?.why,{p:'Почему это понравится слушателям'})}${pics(i?.files)}${upl('Файл: MP3, фото или PDF','ffile',0,',audio/mpeg')}`,'Отправить',async()=>{
+  const l=val('flink');need(!l||/^https?:\/\/\S+$/i.test(l),'Ссылка должна начинаться с https://');
+  await rpc('idea_save',{p_id:orNull(i?.id),p_kind:val('fkind'),p_title:val('ftitle'),p_link:l,p_why:val('fwhy'),p_files:[...(i?.files||[]),...await upload('ideas')]});return'Предложение отправлено'}]},
+ino(s){const i=get('ideas',s.id),o=s.v==='off';return[(o?'Снять с эфира: ':'Отклонить: ')+i.title,area('fwhy','Причина',null,{p:'Автор её увидит'}),o?'Снять с эфира':'Отклонить',async()=>{await rpc('idea_decide',{p_id:i.id,p_st:s.v,p_why:val('fwhy')});return o?'Снято с эфира':'Отклонено'}]},
+no(s){const r=get(s.c,s.id);return['Отклонить: '+r.title,area('fwhy','Причина',null,{p:'Автор увидит её и сможет исправить'}),'Отклонить',async()=>{await(s.v==='pick'?rpc('post_pick',{p_id:s.id,p_ok:false,p_why:val('fwhy')}):rpc('decide',{p_kind:s.c,p_id:s.id,p_ok:false,p_why:val('fwhy')}));return'Отклонено'}]},
 pay(s){const r=get('requests',s.id);return['Выплата по заявке № '+r.n,h`<p>${r.title}</p>${inp('fwho','Кому выдали',r.pay_to||nm(r.by))}<div class="two">${inp('fsum','Сумма, сомони',r.sum,{m:1})}${sel('fmethod','Способ',PAY,r.method)}</div><div class="two">${sel('fcat','Статья',CAT.out)}${inp('fdoc','Номер документа',null,{opt:1})}</div>`,'Записать выплату',async()=>{
   await rpc('request_pay',{p_id:r.id,p_sum:sumOf('fsum'),p_who:val('fwho'),p_method:val('fmethod'),p_cat:val('fcat'),p_doc:val('fdoc')});return'Выплата записана в расход'}]},
 op(s){const i=s.f==='in';return[i?'Записать приход':'Записать расход',h`<div class="two">${inp('fsum','Сумма, сомони',null,{m:1})}${inp('fdate','Дата',day(),{t:'date'})}</div>${inp('fwho',i?'От кого':'Кому',null)}${inp('fwhat',i?'За что':'На что',null)}<div class="two">${sel('fcat','Статья',CAT[s.f])}${sel('fmethod','Способ',PAY)}</div>${inp('fdoc','Номер документа',null,{opt:1})}${upl(i?'Чек или квитанция':'Чек или квитанция, обязательно','ffile',!i)}${i?'':h`<p class="s">Расход без заявки сразу увидят директор и админ с пометкой «без заявки».</p>`}`,'Записать',async()=>{
@@ -282,11 +306,15 @@ task(s){const t=get('tasks',s.id);return[t?'Изменить задачу':'Но
 set(){return['Настройки',inp('flim','Одного одобрения достаточно до суммы, сомони',cfg().one_under||0,{m:1,s:'0 означает, что всегда нужны оба: директор и админ. Для рекламы и постов всегда нужны оба.'}),'Сохранить',async()=>{const l=num(val('flim')||0);need(l>=0,'Укажите сумму числом');await rpc('settings_save',{p_one_under:l});return'Настройки сохранены'}]},
 user(s){const u=who(s.id),self=u?.id===uid;return[u?u.name:'Новый сотрудник',h`${inp('fname','Имя',u?.name,{p:'Имя и фамилия'})}${u?h`<p>Логин: <b>${u.login}</b></p>`:h`<label class="fld">Логин<input class="f" id="flogin" required autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="30" placeholder="например, office"><small>Латинские буквы и цифры</small></label>`}
  ${self?'':sel('frole','Должность',[...D.roles].sort(rsort).map(r=>[r.key,r.name]),u?.role||'office')}
+ <div class="two">${sel('fsex','Пол',[['','Не указан'],['Женский','Женский'],['Мужской','Мужской']],pinfo(u?.id)?.sex||'')}${inp('fborn','Дата рождения',pinfo(u?.id)?.born,{t:'date',opt:1})}</div>
  <label class="fld">${u?'Новый пароль, если нужно сменить':'Пароль'}<input class="f" id="fpass" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="8" maxlength="72" ${u?'':new H('required')}><small>Не короче 8 знаков. Передайте его сотруднику лично, потом увидеть пароль нельзя, только сменить.</small></label>
  <div><button class="btn" type="button" data-a="gen">Придумать пароль</button></div>
  ${u&&!self?sel('factive','Вход на сайт',[['1','Включён'],['','Отключён']],u.active?'1':''):''}`,u?'Сохранить':'Создать вход',async()=>{
   const d={name:val('fname'),role:self?role:val('frole'),password:$('fpass').value};
-  if(u)await api('user_edit',{...d,id:u.id,active:self||!!val('factive')});else await api('user_add',{...d,login:val('flogin')});await loadAll();return u?'Сохранено':'Вход создан'}]},
+  const born=orNull(val('fborn'));need(!born||(born<=day()&&born>='1920-01-01'),'Проверьте дату рождения');let nid=u?.id;
+  if(u)await api('user_edit',{...d,id:u.id,active:self||!!val('factive')});else nid=(await api('user_add',{...d,login:val('flogin')})).id;
+  if(u||born||val('fsex'))try{await rpc('person_save',{p_id:nid,p_sex:orNull(val('fsex')),p_born:born})}catch(e){if(u)throw e;await loadAll();return'Вход создан, но пол и дата рождения не сохранились. Добавьте их в карточке сотрудника.'}
+  await loadAll();return u?'Сохранено':'Вход создан'}]},
 debt(){return['Записать долг',h`${sel('fside','Кто кому должен',[['them','Нам должны'],['us','Мы должны']])}${party()}<div class="two">${inp('fsum','Сумма, сомони',null,{m:1})}${inp('fdue','Вернуть до',null,{t:'date',opt:1})}</div>${area('fnote','За что',null,{p:'Реклама за ноябрь, аренда, ремонт'})}${inp('fdoc','Договор или накладная',null,{opt:1})}${upl('Документ, если есть')}`,'Записать',async()=>{
   const sum=sumOf('fsum');await rpc('deal_save',{p_type:'Долг',p_party:val('fparty'),p_doc:val('fdoc'),p_note:val('fnote'),p_due:orNull(val('fdue')),p_items:[{side:val('fside'),kind:'Деньги',what:'',qty:sum}],p_files:await upload('money')});return'Долг записан'}]},
 barter(){return['Новый взаиморасчёт',h`${party()}<div class="two">${inp('fdoc','Номер договора',null,{opt:1})}${inp('fdue','Рассчитаться до',null,{t:'date',opt:1})}</div>
@@ -314,8 +342,8 @@ $('sheet').addEventListener('submit',async e=>{e.preventDefault();const b=$('fgo
  try{const m=await F[sheet.f](sheet)[3]();close();toast(m)}catch(x){er.textContent=x?.msg||'Не сохранилось. Проверьте связь и нажмите ещё раз.';er.hidden=false;b.disabled=false;console.error(x)}});
 
 async function shrink(f){if(!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size<6e5)return f;try{const b=await createImageBitmap(f),k=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(x=>r(x||f),'image/jpeg',.82))}catch{return f}}
-const EXT={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'};
-async function upload(dir,id='ffile'){const o=[];for(const f0 of $(id)?.files||[]){const f=await shrink(f0);need(EXT[f.type],'Файл «'+f0.name+'» не подходит. Нужны фото или PDF');need(f.size<=15728640,'Файл «'+f0.name+'» больше 15 МБ');
+const EXT={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf','audio/mpeg':'mp3'};
+async function upload(dir,id='ffile'){const o=[];for(const f0 of $(id)?.files||[]){const f=await shrink(f0);need(EXT[f.type]&&(dir==='ideas'||f.type!=='audio/mpeg'),'Файл «'+f0.name+'» не подходит. Нужны '+(dir==='ideas'?'MP3, фото или PDF':'фото или PDF'));need(f.size<=15728640,'Файл «'+f0.name+'» больше 15 МБ');
  const path=dir+'/'+uid+'/'+crypto.randomUUID()+'.'+EXT[f.type],{error}=await sb.storage.from('files').upload(path,f,{contentType:f.type});if(error)throw{msg:'Файл «'+f0.name+'» не загрузился. Попробуйте ещё раз.'};o.push({path,type:f.type,name:f0.name.slice(0,60)})}return o}
 
 /* помощник */
@@ -351,26 +379,28 @@ push:async()=>{const p=await Notification.requestPermission();if(p!=='granted')r
 go:d=>go(d.t,d.r),
 tab:d=>{tab=d.v;seg='';$('q').value='';scrollTo(0,0);render();if(tab==='notices'&&D.notices.some(n=>!n.read_at))sb.rpc('notices_read').then(()=>{})},seg:d=>{seg=d.v;render()},
 open:d=>{sheet={c:d.c,id:d.id};put($('sheet'),'');detail();if(!$('sheet').open)$('sheet').showModal();$('sheet').scrollTop=0},
-close,form:d=>form({f:d.f,c:d.c,id:d.id,task:d.task,item:d.item}),split,
+close,form:d=>form({f:d.f,c:d.c,id:d.id,task:d.task,item:d.item,v:d.v}),split,
 send:async()=>{const l=plan.filter(t=>t.title.trim());need(l.every(t=>t.to),'Выберите сотрудника для каждой задачи');while(l.length){const t=l[0];await rpc('task_save',{p_id:null,p_title:t.title.trim(),p_note:t.note||'',p_to:t.to,p_due:orNull(t.due),p_buy:!!t.buy,p_urgent:!!t.urgent});l.shift();plan=[...l]}plan=null;$('btext').value='';drawPlan();$('bnote').textContent=HINT;toast('Задачи отправлены')},
 rdel:async d=>{await rpc('role_drop',{p_key:d.id});close();toast('Должность удалена')},
 ladd:d=>$('l_'+d.k).insertAdjacentHTML('beforeend',esc(line(d.k==='us'?'Споты':'Товар'))),
 ldel:(d,b)=>b.closest('.li').remove(),
 pdel:d=>{plan.splice(+d.i,1);drawPlan()},
 yes:async d=>{await rpc('decide',{p_kind:d.c,p_id:d.id,p_ok:true});toast('Одобрено')},
+pick:async d=>{await rpc('post_pick',{p_id:d.id,p_ok:true,p_why:''});toast('Передано директору и админу')},
+iyes:async d=>{await rpc('idea_decide',{p_id:d.id,p_st:'on',p_why:''});toast('Одобрено')},
 tst:async d=>{await rpc('task_status',{p_id:d.id,p_st:d.v});toast(d.v==='done'?'Готово':'В работе')},
 attach:async d=>{if(!$('ffile').files.length)return toast('Выберите файл чека');const f=await upload('money');$('ffile').value='';await rpc('request_files',{p_id:d.id,p_files:f});toast('Чек приложен')},
 accept:async d=>{await rpc('request_accept',{p_id:d.id});close();toast('Заявка закрыта')},
 copy:async()=>{const a=by(D.ops.filter(o=>o.date.startsWith(month)&&!o.void),'date',1),t=[['Дата','Тип','Сумма','Кому или от кого','За что','Статья','Способ','Документ'],...a.map(o=>[o.date,o.type==='in'?'Приход':'Расход',String(o.sum).replace('.',','),o.who,o.what,o.cat,o.method,o.doc])].map(r=>r.map(x=>{x=String(x??'').replace(/[\t\n]/g,' ');return /^[=+@-]/.test(x)?"'"+x:x}).join('\t')).join('\n');try{await navigator.clipboard.writeText(t);toast('Скопировано, можно вставить в Excel')}catch{toast('Не удалось скопировать')}}};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(!f)return;const r=f(b.dataset,b);if(r?.then){if(b.dataset.a!=='split')b.disabled=true;try{await r}catch(x){console.error(x);toast(x?.msg||'Не сохранилось. Проверьте связь и попробуйте ещё раз.')}finally{if(b.dataset.a!=='split')b.disabled=false}}});
-document.addEventListener('change',e=>{if(e.target.checked&&e.target.id==='fr_pay')$('fr_money_see').checked=true;if(e.target.checked&&e.target.id==='fr_publish')$('fr_posts').checked=true;if(e.target.id==='fkind'&&$('adv'))$('pdate').hidden=!($('adv').hidden=e.target.value!=='Реклама');if(e.target.id==='month'){month=e.target.value;render()}});
+document.addEventListener('change',e=>{if(e.target.checked&&e.target.id==='fr_pay')$('fr_money_see').checked=true;if(e.target.checked&&['fr_publish','fr_pick'].includes(e.target.id))$('fr_posts').checked=true;if(e.target.id==='fkind'&&$('adv'))$('pdate').hidden=!($('adv').hidden=e.target.value!=='Реклама');if(e.target.id==='month'){month=e.target.value;render()}});
 $('q').addEventListener('input',render);
 
 
 /* вход и запуск */
 const HINT='Помощник разделит текст на задачи и предложит, кому их отдать. Перед отправкой всё можно поправить.';
-const TO={tasks:'tasks',money:'requests',posts:'posts',ops:'ops',deals:'deals'};
-function go(t,ref){tab=t==='ops'||t==='deals'?'money':TO[t]?t:'home';seg=t==='ops'?'ops':t==='deals'?(get('deals',ref)?.type==='Взаиморасчёт'?'barter':'debts'):'';render();if(TO[t]&&ref&&get(TO[t],ref))A.open({c:TO[t],id:ref})}
+const TO={tasks:'tasks',money:'requests',posts:'posts',ideas:'ideas',ops:'ops',deals:'deals'};
+function go(t,ref){tab=t==='ops'||t==='deals'?'money':TO[t]?t:'home';seg=t==='ideas'?({on:'on',off:'no',rejected:'no'}[get('ideas',ref)?.st]||''):t==='ops'?'ops':t==='deals'?(get('deals',ref)?.type==='Взаиморасчёт'?'barter':'debts'):'';render();if(TO[t]&&ref&&get(TO[t],ref))A.open({c:TO[t],id:ref})}
 function byHash(x){const m=/^#go-([a-z]+)(?:-([0-9a-f-]{36}))?$/.exec(x||'');if(m&&ready){history.replaceState(null,'',location.pathname);go(m[1],m[2])}}
 const pass=(l,ac)=>h`<label class="fld">${l}<input class="f" id="gpass" type="password" autocomplete="${ac}" required minlength="${ac==='new-password'?8:1}" maxlength="72"></label>`;
 const login=h`<label class="fld">Логин<input class="f" id="glogin" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="30"></label>`;
