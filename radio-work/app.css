@@ -140,3 +140,10 @@ dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .steps{margin:0;padding-inline-start:22px}
 
 .chk{border:0;padding:0;margin:0;display:grid;gap:10px}.chk legend{font-weight:600;padding:0;margin-bottom:6px}.chk label{display:flex;gap:10px;align-items:flex-start;min-height:28px;cursor:pointer}.chk input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:#d4145f}
+.half{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 36px;align-items:start}.half.in2{gap:14px 28px}.half h3{margin:0 0 6px}
+.big{font:700 clamp(20px,2.6vw,27px)/1.2 Unbounded,sans-serif;font-variant-numeric:tabular-nums;margin:0 0 10px}.big.in{color:var(--ok,#0b7a55)}
+.prog{display:grid;gap:4px;margin-bottom:12px}.prog u{height:8px;border-radius:2px;background:var(--soft);text-decoration:none;display:block}.prog u i{display:block;height:100%;border-radius:2px;background:var(--mag)}
+.line{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:6px}.past{margin-top:24px}.past summary{cursor:pointer;font-weight:600;padding:10px 0}
+.lines{border:1px solid var(--line);border-radius:10px;padding:14px;margin:0;display:grid;gap:12px;min-width:0}.lines legend{font-weight:700;padding:0 6px}
+.li{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 44px 14px 0;position:relative}.li button{position:absolute;inset-inline-end:0;top:0;width:36px;height:44px;border:0;background:none;font-size:20px;cursor:pointer}
+@media(max-width:700px){.half{grid-template-columns:minmax(0,1fr)}}

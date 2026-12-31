@@ -20,7 +20,7 @@ const PAY=['Касса','Банк','Карта Хумо','Подотчёт'];
 const CAT={in:['Реклама','Спонсорство','Начальный остаток','Прочее'],out:['Офис','Зарплата','Реклама и SMM','Техника','Музыка и права','Транспорт','Налоги','Прочее']};
 const CHAN=['Instagram','Telegram','Эфир','Сайт'];
 
-const D={roles:[],profiles:[],settings:[],tasks:[],requests:[],posts:[],ops:[],log:[],notices:[]};
+const D={roles:[],profiles:[],settings:[],tasks:[],requests:[],posts:[],ops:[],deals:[],deal_items:[],deal_moves:[],log:[],notices:[]};
 let me=null,role=null,uid=null,tab='home',seg='',month='',plan=null,sheet=null,ready=false,chan=null;
 const urls={};
 const two=n=>String(n).padStart(2,'0');
@@ -48,7 +48,7 @@ async function load(t){
  let out=[];const key=t==='roles'?'key':t==='log'||t==='notices'||t==='settings'||t==='profiles'?'id':'at';
  for(let i=0;;i+=1000){let q=sb.from(t).select('*').order(key,{ascending:false});if(key==='at')q=q.order('id');q=LIM[t]?q.limit(LIM[t]):q.range(i,i+999);const{data,error}=await q;if(error)throw error;out=out.concat(data);if(LIM[t]||data.length<1000)break}
  D[t]=out}
-const need4=()=>Object.keys(D).filter(t=>(t!=='log'||role==='admin')&&(t!=='ops'||books()));
+const need4=()=>Object.keys(D).filter(t=>(t!=='log'||role==='admin')&&(!/^(ops|deal)/.test(t)||books()));
 async function loadAll(){try{if(!D.roles.length)await load('roles');await Promise.all(need4().map(load));$('note').hidden=true}catch(e){console.error(e);off('Не удалось обновить данные. Проверьте интернет.')}
  const p=who(uid);if(p){me=p;role=p.role}else if($('note').hidden&&!p)return A.out();render()}
 const off=t=>{$('note').textContent=t;$('note').hidden=false};
@@ -117,12 +117,13 @@ home(){
  const m=live().filter(o=>o.date.slice(0,7)===day().slice(0,7)),open=D.tasks.filter(t=>t.st!=='done');
  const load=D.profiles.map(p=>[p.name,open.filter(t=>t.to===p.id).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
  const late=open.filter(t=>t.due&&t.due<day());
- return h`<div class="cols"><div>${main}${notifyHint()}</div><div><section><h2>Деньги, ${mname(day().slice(0,7))}</h2>${nums(m)}</section><section><h2>Остаток сейчас</h2>${rest()}</section>
+ return h`<div class="cols"><div>${main}${notifyHint()}</div><div><section><h2>Деньги, ${mname(day().slice(0,7))}</h2>${nums(m)}</section><section><h2>Остаток сейчас</h2>${rest()}</section>${debtsBox()}
  ${boss()?h`<section><h2>Открытые задачи у сотрудников</h2>${load.length?bars(load):h`<p class="s">Открытых задач нет.</p>`}${late.length?h`<p class="late" style="margin-top:12px">Просрочено: ${late.length}</p>`:''}</section>`:''}</div></div>`},
 tasks(){let a=myTasks().filter(t=>hit(t.title,t.note,nm(t.to)));
  a=seg==='done'?a.filter(t=>t.st==='done'):seg==='mine'?a.filter(t=>t.by===uid):a.filter(t=>t.st!=='done');
  return list(by(a,'at'),taskCard,'Здесь пока нет задач.')},
 money(){
+ if(seg==='debts')return debtsView();if(seg==='barter')return barterView();
  if(seg==='ops'){
   const all=D.ops,ms=[...new Set([day().slice(0,7),...all.map(o=>o.date.slice(0,7))])].sort().reverse();if(!ms.includes(month))month=ms[0];
   const a=all.filter(o=>o.date.startsWith(month)&&hit(o.who,o.what,o.cat,o.doc)),l=a.filter(o=>!o.void);
@@ -141,6 +142,36 @@ log(){const a=D.log.filter(l=>(!seg||l.who===seg)&&hit(l.text,nm(l.who)));
 staff(){if(seg==='roles')return list([...D.roles].filter(r=>hit(r.name,r.about)).sort(rsort),r=>h`<article class="it"><div class="h">${r.base?h`<h3>${r.name}</h3>`:h`<button class="open" data-a="form" data-f="role" data-id="${r.key}">${r.name}</button>`}<small>${D.profiles.filter(p=>p.role===r.key&&p.active).length} чел.</small></div>${r.about?h`<p>${r.about}</p>`:''}<small>${rights(r)}</small></article>`,'Ничего не найдено.');
  return list([...D.profiles].filter(p=>hit(p.name,p.login,rn(p.role))).sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name,'ru')),p=>h`<article class="it"><div class="h"><button class="open" data-a="form" data-f="user" data-id="${p.id}">${p.name}</button>${p.active?h`<span class="tag ok">Вход включён</span>`:h`<span class="tag no">Вход отключён</span>`}</div><small>${rn(p.role)}, логин: ${p.login}</small></article>`,'Сотрудников нет.')},
 notices(){return list(D.notices,n=>h`<article class="it ${n.read_at?'':'new'}" style="gap:2px"><button class="open" data-a="go" data-t="${n.tab}" data-r="${n.ref}">${n.title}</button><p>${n.body}</p><small>${ft(n.at)}</small></article>`,'Уведомлений пока нет.')}};
+/* долги и взаиморасчёты */
+const KIND=['Споты','Джинглы','Рубрики','Посты','Товар','Услуги','Деньги','Другое'];
+const cnt=n=>(+n).toLocaleString('ru-RU',{maximumFractionDigits:2});
+const doneOf=i=>D.deal_moves.filter(m=>m.item===i.id&&!m.void).reduce((a,m)=>a+ +m.qty,0);
+const leftOf=i=>Math.round((i.qty-doneOf(i))*100)/100;
+const amt=(i,n)=>i.kind==='Деньги'?money(n):cnt(n);
+const itemsOf=(d,side)=>D.deal_items.filter(i=>i.deal===d.id&&(!side||i.side===side)).sort((a,b)=>a.at<b.at?-1:1);
+const liveDeal=d=>d&&!d.void;
+const closedDeal=d=>itemsOf(d).every(i=>leftOf(i)<=0);
+const dealLate=d=>d.due&&d.due<day();
+const openItems=side=>D.deal_items.filter(i=>i.side===side&&liveDeal(get('deals',i.deal))&&leftOf(i)>0);
+const owe=side=>openItems(side).filter(i=>i.kind==='Деньги').reduce((a,i)=>a+leftOf(i),0);
+const itemReq=i=>D.requests.find(r=>r.item===i.id&&!r.paid&&!rej(r));
+const iname=i=>i.kind+(i.what?': '+i.what:'');
+const itemBtn=i=>{const d=get('deals',i.deal);if(d.void||leftOf(i)<=0)return'';if(i.kind==='Деньги'&&i.side==='us'){const q=itemReq(i);return q?h`<div><button class="link" data-a="open" data-c="requests" data-id="${q.id}">Заявка № ${q.n}: ${low(RL[st(q)][0])}</button></div>`:h`<div><button class="btn" data-a="form" data-f="req" data-item="${i.id}">Сделать заявку на выплату</button></div>`}
+ return can('ops')?h`<div><button class="btn" data-a="form" data-f="move" data-id="${i.id}">${i.kind==='Деньги'?'Записать оплату':i.side==='us'?'Отметить, что отдали':'Отметить, что получили'}</button></div>`:''};
+const itemRow=i=>h`<div class="prog"><div class="row sp"><b>${iname(i)}</b><span>${leftOf(i)>0?h`осталось <b>${amt(i,leftOf(i))}</b>`:h`<span class="tag ok">Выполнено</span>`}</span></div><u><i style="width:${Math.min(100,doneOf(i)/i.qty*100)}%"></i></u><small>${i.side==='us'?'Отдали':'Получили'} ${amt(i,doneOf(i))} из ${amt(i,i.qty)}${i.kind!=='Деньги'&&+i.worth?', всего на '+money(i.worth):''}</small></div>`;
+const dueTxt=d=>d.due?h`, <span class="${dealLate(d)&&!closedDeal(d)?'late':''}">до ${fd(d.due)}</span>`:'';
+const debtCard=i=>{const d=get('deals',i.deal);return h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="deals" data-id="${d.id}">${d.party}</button><span class="sum">${money(leftOf(i))}</span></div><small>${doneOf(i)?'из '+money(i.qty)+', ':''}${d.type==='Долг'?d.note||'долг':'по взаиморасчёту'}${dueTxt(d)}</small>${itemBtn(i)}</article>`};
+function debtsView(){
+ const f=side=>openItems(side).filter(i=>i.kind==='Деньги').filter(i=>{const d=get('deals',i.deal);return hit(d.party,d.note,d.doc)}).sort((a,b)=>(get('deals',a.deal).due||'9')<(get('deals',b.deal).due||'9')?-1:1);
+ const old=D.deals.filter(d=>d.type==='Долг'&&(d.void||closedDeal(d))&&hit(d.party,d.note,d.doc));
+ return h`<div class="half"><section><h2>Нам должны</h2><p class="big in">${money(owe('them'))}</p>${list(f('them'),debtCard,'Нам никто не должен.')}</section><section><h2>Мы должны</h2><p class="big">${money(owe('us'))}</p>${list(f('us'),debtCard,'Мы никому не должны.')}</section></div>${past(old)}`}
+const past=a=>a.length?h`<details class="past"><summary>Закрытые и отменённые: ${a.length}</summary>${list(a,d=>h`<article class="it"><div class="h ${d.void?'void':''}"><button class="open" data-a="open" data-c="deals" data-id="${d.id}">${d.party}</button><small>${d.void?'Отменено':'Закрыто'}</small></div><small>${d.note||d.type}, ${fd(d.at)}</small></article>`)}</details>`:'';
+const sides=d=>h`<div class="half in2"><div><h3>Мы даём</h3>${itemsOf(d,'us').map(itemRow)}</div><div><h3>Нам дают</h3>${itemsOf(d,'them').map(itemRow)}</div></div>`;
+function barterView(){
+ const a=D.deals.filter(d=>d.type==='Взаиморасчёт'&&hit(d.party,d.note,d.doc,...itemsOf(d).map(iname))),o=a.filter(d=>!d.void&&!closedDeal(d));
+ const sum=side=>{const c={};openItems(side).filter(i=>get('deals',i.deal).type==='Взаиморасчёт').forEach(i=>c[i.kind]=(c[i.kind]||0)+leftOf(i));const e=Object.entries(c);return e.length?h`<dl>${e.map(([k,v])=>h`<dt>${k}</dt><dd class="sum">${k==='Деньги'?money(v):cnt(v)}</dd>`)}</dl>`:h`<p class="s">Ничего.</p>`};
+ return h`<div class="half"><section><h2>Нам осталось отдать</h2>${sum('us')}</section><section><h2>Нам осталось получить</h2>${sum('them')}</section></div><section><h2>По партнёрам</h2>${list(o,d=>h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="deals" data-id="${d.id}">${d.party}</button>${d.doc?'':h`<span class="tag no">Без договора</span>`}</div><small>${d.doc?'Договор '+d.doc:d.note||'Взаиморасчёт'}${dueTxt(d)}</small>${sides(d)}</article>`,'Открытых взаиморасчётов нет.')}</section>${past(a.filter(d=>d.void||closedDeal(d)))}`}
+const debtsBox=()=>{const n=D.deals.filter(d=>!d.void&&dealLate(d)&&!closedDeal(d)).length;return h`<section><h2>Долги</h2><dl><dt>Нам должны</dt><dd class="sum">${money(owe('them'))}</dd><dt>Мы должны</dt><dd class="sum">${money(owe('us'))}</dd></dl>${n?h`<p class="late" style="margin-top:10px">Просрочено: ${n}</p>`:''}<p style="margin-top:8px"><button class="link" data-a="go" data-t="deals">Открыть долги</button></p></section>`};
 const rsort=(a,b)=>b.base-a.base||a.name.localeCompare(b.name,'ru');
 const rights=r=>[...(APPR.includes(r.key)?['Одобряет деньги, рекламу и посты']:[]),...RIGHTS.filter(([k])=>r.perms.includes(k)).map(x=>x[1]),...(r.key==='admin'?['Записывает приход и расход','Создаёт входы и должности, видит журнал']:[])].map(t=>t+'. ').join('')||'Свои задачи и свои заявки на деньги.';
 const rest=()=>{const a=PAY.map(m=>[m,live().filter(o=>o.method===m).reduce((s,o)=>s+(o.type==='in'?1:-1)*o.sum,0)]).filter(x=>x[1]);return a.length?h`<dl>${a.map(([m,v])=>h`<dt>${m}</dt><dd class="sum ${v<0?'late':''}">${money(v)}</dd>`)}</dl>`:h`<p class="s">Записей ещё нет. Начните с прихода «Начальный остаток».</p>`};
@@ -149,11 +180,11 @@ const ios=()=>/iPhone|iPad/.test(navigator.userAgent)||(navigator.platform==='Ma
 const pushOn=()=>canPush()&&Notification.permission==='granted'&&localStorage.getItem('push')===uid;
 const notifyHint=()=>pushOn()?'':h`<section><h2>Уведомления на это устройство</h2>${canPush()?h`<p>Новые задачи и заявки будут приходить, даже когда сайт закрыт.</p><p style="margin-top:10px"><button class="btn" data-a="push">Включить уведомления</button></p>`:ios()?h`<ol class="steps"><li>Откройте этот сайт в Safari и нажмите «Поделиться».</li><li>Выберите «На экран Домой».</li><li>Откройте сайт с появившейся иконки, войдите и включите уведомления.</li></ol>`:h`<p>Этот браузер не поддерживает уведомления. Откройте сайт в Chrome.</p>`}</section>`;
 const SEG={tasks:()=>[['','Открытые'],['done','Готовые'],['mine','Поставил я']],
- money:()=>[['','Заявки'],['closed','Закрытые'],...(books()?[['ops','Приход и расход']]:[])],
+ money:()=>[['','Заявки'],['closed','Закрытые'],...(books()?[['ops','Приход и расход'],['debts','Долги'],['barter','Взаиморасчёты']]:[])],
  posts:()=>[['','В работе'],['closed','Вышли и отклонены']],
  log:()=>[['','Все'],...D.profiles.map(p=>[p.id,p.name])],staff:()=>[['','Сотрудники'],['roles','Должности']],notices:()=>[['','Последние']]};
 const ACT={home:()=>[['req','Заявка на деньги']],tasks:()=>[['task','Новая задача']],
- money:()=>seg==='ops'?(can('ops')?[['in','Записать приход'],['out','Записать расход']]:[]):[['req','Заявка на деньги']],
+ money:()=>seg==='ops'?(can('ops')?[['in','Записать приход'],['out','Записать расход']]:[]):seg==='debts'?(can('ops')?[['debt','Записать долг']]:[]):seg==='barter'?(can('ops')?[['barter','Новый взаиморасчёт']]:[]):[['req','Заявка на деньги']],
  posts:()=>can('posts')?[['post','Новый материал']]:[],log:()=>[],staff:()=>seg==='roles'?[['role','Добавить должность']]:[['user','Добавить сотрудника']],notices:()=>[]};
 
 function render(){
@@ -185,7 +216,7 @@ function detail(){
  if($('ffile')?.files.length)return;
  const X={
  requests:()=>{const s=st(r);return h`${hd('Заявка № '+r.n)}<div class="row sp"><h3>${r.title}</h3><span class="sum">${money(r.sum)}</span></div>${chain(r)}
- ${dl([['Состояние',RL[s][0]],['Кто просит',nm(r.by)+', '+ft(r.at)],['Вид',r.kind],['Обоснование',r.why],['Кому платить',r.pay_to],['Способ',r.method],['Нужно к',fd(r.due)],['Правило',r.one&&'Достаточно одного одобрения'],...dec(r),['Выплачено',r.paid&&money(r.paid.sum)+', '+r.paid.who+', '+r.paid.method+(r.paid.doc?', документ '+r.paid.doc:'')+', '+ft(r.paid.at)],['Отчёт принят',r.closed&&ft(r.closed)]])}
+ ${dl([['Состояние',RL[s][0]],['Кто просит',nm(r.by)+', '+ft(r.at)],['Вид',r.kind],['Обоснование',r.why],['Кому платить',r.pay_to],['Способ',r.method],['Нужно к',fd(r.due)],['Долг',r.item&&books()&&get('deals',get('deal_items',r.item)?.deal)?.party],['Правило',r.one&&'Достаточно одного одобрения'],...dec(r),['Выплачено',r.paid&&money(r.paid.sum)+', '+r.paid.who+', '+r.paid.method+(r.paid.doc?', документ '+r.paid.doc:'')+', '+ft(r.paid.at)],['Отчёт принят',r.closed&&ft(r.closed)]])}
  ${pics(r.files)}${decide('requests',r)}
  ${(s==='paid'||s==='report')&&(r.by===uid||can('pay'))?h`${upl()}<button class="btn" data-a="attach" data-id="${id}">Приложить</button>`:''}
  ${s==='approved'&&can('pay')?h`<button class="btn p" data-a="form" data-f="pay" data-id="${id}">Выплатить</button>`:''}
@@ -199,6 +230,11 @@ function detail(){
  ${q?h`<button class="link" data-a="open" data-c="requests" data-id="${q.id}">Заявка № ${q.n} на ${money(q.sum)}</button>`:''}
  ${r.to===uid&&r.st==='done'?h`<button class="btn" data-a="tst" data-v="doing" data-id="${id}">Вернуть в работу</button>`:''}
  ${(r.by===uid||boss())&&r.st!=='done'?h`<button class="btn" data-a="form" data-f="task" data-id="${id}">Изменить задачу</button>`:''}`},
+ deals:()=>{const its=itemsOf(r),ids=its.map(i=>i.id),mv=D.deal_moves.filter(m=>ids.includes(m.item)),ot=D.deals.filter(d=>d.id!==id&&!d.void&&d.party.trim().toLowerCase()===r.party.trim().toLowerCase());return h`${hd(r.party)}${dl([['Вид',r.type==='Долг'?(its[0]?.side==='us'?'Мы должны':'Нам должны'):r.type],['Договор',r.doc||(r.type==='Взаиморасчёт'&&'Не указан')],['За что',r.note],['Срок',fd(r.due)],['Записал',nm(r.by)+', '+ft(r.at)],['Отменено',r.void&&r.void.why+', '+nm(r.void.who)+', '+ft(r.void.at)]])}${pics(r.files)}
+ ${its.map(i=>h`<div class="line"><small>${i.side==='us'?'Мы даём':'Нам дают'}</small>${itemRow(i)}${itemBtn(i)}</div>`)}
+ ${mv.length?h`<h3>Что уже сделано</h3>${mv.map(m=>{const i=its.find(x=>x.id===m.item);return h`<div class="line ${m.void?'void':''}"><div class="row sp"><b>${i.side==='us'?'Отдали':'Получили'}: ${i.kind}, ${amt(i,m.qty)}</b><small>${fd(m.date)}</small></div><small>${m.note?m.note+'. ':''}${nm(m.by)}${m.void?'. Отменено: '+m.void.why:''}</small>${pics(m.files)}${m.op?h`<button class="link" data-a="open" data-c="ops" data-id="${m.op}">Открыть запись о деньгах</button>`:!m.void&&!r.void&&can('ops')?h`<button class="link" data-a="form" data-f="mvoid" data-id="${m.id}">Отменить отметку</button>`:''}</div>`})}`:''}
+ ${ot.length?h`<h3>Другие записи с этим партнёром</h3>${ot.map(d=>h`<button class="link" data-a="open" data-c="deals" data-id="${d.id}">${d.type}, ${closedDeal(d)?'закрыт':'открыт'}, ${fd(d.at)}</button>`)}`:''}
+ ${!r.void&&can('ops')?h`<button class="btn r" data-a="form" data-f="dvoid" data-id="${id}">Отменить запись</button>`:''}`},
  ops:()=>h`${hd(r.type==='in'?'Приход':'Расход')}<div class="row sp"><h3>${r.what}</h3><span class="sum ${r.type}">${money(r.sum)}</span></div>${dl([[r.type==='in'?'От кого':'Кому',r.who],['Дата',fd(r.date)],['Статья',r.cat],['Способ',r.method],['Документ',r.doc],['Записал',nm(r.by)+', '+ft(r.at)],['Отменено',r.void&&r.void.why+', '+ft(r.void.at)]])}${pics(r.files)}
  ${r.req?h`<button class="link" data-a="open" data-c="requests" data-id="${r.req}">Открыть заявку</button>`:''}
  ${!r.void&&can('ops')?h`<button class="btn r" data-a="form" data-f="void" data-id="${id}">Отменить запись</button>`:''}`};
@@ -213,13 +249,15 @@ const need=(c,t)=>{if(!c)throw{msg:t}};
 const sumOf=i=>{const n=num(val(i));need(n>0,'Укажите сумму числом больше нуля');return n};
 const get=(c,id)=>D[c].find(x=>x.id===id);
 const orNull=v=>v||null;
+const party=()=>h`<label class="fld">Партнёр<input class="f" id="fparty" required maxlength="200" list="parties" autocomplete="off" placeholder="Компания или человек"><datalist id="parties">${[...new Set(D.deals.map(d=>d.party))].map(x=>h`<option value="${x}">`)}</datalist></label>`;
+const line=k=>h`<div class="li"><select class="f" data-l="kind" aria-label="Что">${KIND.map(x=>h`<option ${x===k?new H('selected'):''}>${x}</option>`)}</select><input class="f" data-l="what" maxlength="300" placeholder="Подробнее" aria-label="Подробнее"><input class="f" data-l="qty" inputmode="decimal" placeholder="Сколько" aria-label="Сколько" required><input class="f" data-l="worth" inputmode="decimal" placeholder="Цена за всё, сом." aria-label="Цена за всё, сомони"><button type="button" data-a="ldel" aria-label="Убрать строку">×</button></div>`;
 
 /* формы: [заголовок, поля, кнопка, сохранение] */
 const F={
-req(s){const r=get('requests',s.id),t=get('tasks',s.task),lim=+cfg().one_under||0;return['Заявка на деньги',h`${sel('fkind','Вид',['Расход','Передвижение'],r?.kind)}${inp('ftitle','Что оплатить или маршрут',r?.title??t?.title,{p:'Бумага А4, освежитель'})}
- <div class="two">${inp('fsum','Сумма, сомони',r?.sum,{m:1})}${inp('fdue','Нужно к дате',r?.due??t?.due??day(),{t:'date'})}</div>${area('fwhy','Зачем это нужно',r?.why??t?.note,{p:'Обоснование увидят те, кто одобряет'})}
- <div class="two">${inp('fto','Кому платить',r?.pay_to,{opt:1,p:'Магазин, поставщик, человек'})}${sel('fmethod','Способ оплаты',PAY,r?.method)}</div>${lim?h`<p class="s">До ${money(lim)} достаточно одного одобрения.</p>`:''}`,'Отправить на согласование',async()=>{
-  await rpc('request_save',{p_id:orNull(r?.id),p_kind:val('fkind'),p_title:val('ftitle'),p_sum:sumOf('fsum'),p_due:orNull(val('fdue')),p_why:val('fwhy'),p_pay_to:val('fto'),p_method:val('fmethod'),p_task:orNull(r?.task||t?.id)});return'Заявка отправлена'}]},
+req(s){const r=get('requests',s.id),t=get('tasks',s.task),it=get('deal_items',r?.item||s.item),dd=it&&get('deals',it.deal),lim=+cfg().one_under||0;return['Заявка на деньги',h`${sel('fkind','Вид',['Расход','Передвижение'],r?.kind)}${inp('ftitle','Что оплатить или маршрут',r?.title??t?.title??(dd&&'Долг: '+dd.party),{p:'Бумага А4, освежитель'})}
+ <div class="two">${inp('fsum','Сумма, сомони',r?.sum??(it&&leftOf(it)),{m:1})}${inp('fdue','Нужно к дате',r?.due??t?.due??day(),{t:'date'})}</div>${area('fwhy','Зачем это нужно',r?.why??t?.note??dd?.note,{p:'Обоснование увидят те, кто одобряет'})}
+ <div class="two">${inp('fto','Кому платить',r?.pay_to??dd?.party,{opt:1,p:'Магазин, поставщик, человек'})}${sel('fmethod','Способ оплаты',PAY,r?.method)}</div>${lim?h`<p class="s">До ${money(lim)} достаточно одного одобрения.</p>`:''}`,'Отправить на согласование',async()=>{
+  await rpc('request_save',{p_id:orNull(r?.id),p_kind:val('fkind'),p_title:val('ftitle'),p_sum:sumOf('fsum'),p_due:orNull(val('fdue')),p_why:val('fwhy'),p_pay_to:val('fto'),p_method:val('fmethod'),p_task:orNull(r?.task||t?.id),...(it?{p_item:it.id}:{})});return'Заявка отправлена'}]},
 no(s){const r=get(s.c,s.id);return['Отклонить: '+r.title,area('fwhy','Причина',null,{p:'Автор увидит её и сможет исправить'}),'Отклонить',async()=>{await rpc('decide',{p_kind:s.c,p_id:s.id,p_ok:false,p_why:val('fwhy')});return'Отклонено'}]},
 pay(s){const r=get('requests',s.id);return['Выплата по заявке № '+r.n,h`<p>${r.title}</p>${inp('fwho','Кому выдали',r.pay_to||nm(r.by))}<div class="two">${inp('fsum','Сумма, сомони',r.sum,{m:1})}${sel('fmethod','Способ',PAY,r.method)}</div><div class="two">${sel('fcat','Статья',CAT.out)}${inp('fdoc','Номер документа',null,{opt:1})}</div>`,'Записать выплату',async()=>{
   await rpc('request_pay',{p_id:r.id,p_sum:sumOf('fsum'),p_who:val('fwho'),p_method:val('fmethod'),p_cat:val('fcat'),p_doc:val('fdoc')});return'Выплата записана в расход'}]},
@@ -241,6 +279,18 @@ user(s){const u=who(s.id),self=u?.id===uid;return[u?u.name:'Новый сотр�
  ${u&&!self?sel('factive','Вход на сайт',[['1','Включён'],['','Отключён']],u.active?'1':''):''}`,u?'Сохранить':'Создать вход',async()=>{
   const d={name:val('fname'),role:self?role:val('frole'),password:$('fpass').value};
   if(u)await api('user_edit',{...d,id:u.id,active:self||!!val('factive')});else await api('user_add',{...d,login:val('flogin')});await loadAll();return u?'Сохранено':'Вход создан'}]},
+debt(){return['Записать долг',h`${sel('fside','Кто кому должен',[['them','Нам должны'],['us','Мы должны']])}${party()}<div class="two">${inp('fsum','Сумма, сомони',null,{m:1})}${inp('fdue','Вернуть до',null,{t:'date',opt:1})}</div>${area('fnote','За что',null,{p:'Реклама за ноябрь, аренда, ремонт'})}${inp('fdoc','Договор или накладная',null,{opt:1})}${upl('Документ, если есть')}`,'Записать',async()=>{
+  const sum=sumOf('fsum');await rpc('deal_save',{p_type:'Долг',p_party:val('fparty'),p_doc:val('fdoc'),p_note:val('fnote'),p_due:orNull(val('fdue')),p_items:[{side:val('fside'),kind:'Деньги',what:'',qty:sum}],p_files:await upload('money')});return'Долг записан'}]},
+barter(){return['Новый взаиморасчёт',h`${party()}<div class="two">${inp('fdoc','Номер договора',null,{opt:1})}${inp('fdue','Рассчитаться до',null,{t:'date',opt:1})}</div>
+ ${[['us','Мы даём','Споты'],['them','Нам дают','Товар']].map(([k,t,d])=>h`<fieldset class="lines"><legend>${t}</legend><div id="l_${k}">${line(d)}</div><button class="btn" type="button" data-a="ladd" data-k="${k}">Добавить строку</button></fieldset>`)}
+ <p class="s">Цена нужна, чтобы сравнить, равный ли обмен. Можно не указывать.</p>${area('fnote','Условия',null,{opt:1})}${upl('Договор, если есть')}`,'Записать',async()=>{
+  const it=[];for(const k of['us','them'])for(const e of $('l_'+k).children){const v=n=>e.querySelector('[data-l='+n+']').value.trim(),q=num(v('qty'));need(q>0,'Укажите количество больше нуля в каждой строке');const w=v('worth')?num(v('worth')):0;need(w>=0,'Цена указана неверно');it.push({side:k,kind:v('kind'),what:v('what'),qty:q,worth:w})}
+  need(['us','them'].every(k=>it.some(x=>x.side===k)),'Укажите обе стороны: что даём мы и что дают нам');
+  await rpc('deal_save',{p_type:'Взаиморасчёт',p_party:val('fparty'),p_doc:val('fdoc'),p_note:val('fnote'),p_due:orNull(val('fdue')),p_items:it,p_files:await upload('money')});return'Взаиморасчёт записан'}]},
+move(s){const i=get('deal_items',s.id),d=get('deals',i.deal),m=i.kind==='Деньги';return[(m?'Оплата: ':i.side==='us'?'Мы отдали: ':'Нам отдали: ')+d.party,h`<p>${iname(i)}, осталось ${amt(i,leftOf(i))}</p><div class="two">${inp('fsum',m?'Сумма, сомони':'Сколько',m?leftOf(i):null,{m:1})}${inp('fdate','Дата',day(),{t:'date'})}</div>${m?h`<div class="two">${sel('fcat','Статья',CAT.in)}${sel('fmethod','Способ',PAY)}</div>${inp('fdoc','Номер документа',null,{opt:1})}<p class="s">Сумма сразу попадёт в приход.</p>`:''}${inp('fnote','Примечание',null,{opt:1,p:m?'':'Когда вышло, в какой программе'})}${upl('Чек, акт или фото')}`,'Записать',async()=>{
+  const q=sumOf('fsum');need(q<=leftOf(i),'Осталось только '+amt(i,leftOf(i)));await rpc('deal_move',{p_item:i.id,p_qty:q,p_date:val('fdate'),p_note:val('fnote'),p_method:val('fmethod'),p_cat:val('fcat'),p_doc:val('fdoc'),p_files:await upload('money')});return'Записано'}]},
+mvoid(s){return['Отменить отметку',area('fwhy','Причина отмены'),'Отменить отметку',async()=>{await rpc('deal_move_void',{p_id:s.id,p_why:val('fwhy')});return'Отметка отменена'}]},
+dvoid(s){return['Отменить запись: '+get('deals',s.id).party,h`${area('fwhy','Причина отмены')}<p class="s">Запись останется в списке отменённых и не войдёт в суммы.</p>`,'Отменить запись',async()=>{await rpc('deal_void',{p_id:s.id,p_why:val('fwhy')});return'Запись отменена'}]},
 role(s){const r=rdef(s.id),used=D.profiles.filter(p=>p.role===s.id);return[r?r.name:'Новая должность',h`${inp('fname','Название',r?.name,{p:'Например, водитель'})}${area('fabout','Чем занимается',r?.about,{opt:1,p:'Например: поездки, доставка, машина'})}<p class="s">По этому описанию помощник поймёт, какие поручения отдавать.</p>
  <fieldset class="chk"><legend>Что доступно</legend><p class="s">Свои задачи и свои заявки на деньги есть у каждого.</p>${RIGHTS.map(([k,t])=>h`<label><input type="checkbox" id="fr_${k}" ${r?.perms.includes(k)?new H('checked'):''}>${t}</label>`)}</fieldset>
  <p class="s">Одобряют деньги, рекламу и посты только директор и админ. Другой должности это право не дать.</p>
@@ -293,9 +343,11 @@ push:async()=>{const p=await Notification.requestPermission();if(p!=='granted')r
 go:d=>go(d.t,d.r),
 tab:d=>{tab=d.v;seg='';$('q').value='';scrollTo(0,0);render();if(tab==='notices'&&D.notices.some(n=>!n.read_at))sb.rpc('notices_read').then(()=>{})},seg:d=>{seg=d.v;render()},
 open:d=>{sheet={c:d.c,id:d.id};put($('sheet'),'');detail();if(!$('sheet').open)$('sheet').showModal();$('sheet').scrollTop=0},
-close,form:d=>form({f:d.f,c:d.c,id:d.id,task:d.task}),split,
+close,form:d=>form({f:d.f,c:d.c,id:d.id,task:d.task,item:d.item}),split,
 send:async()=>{const l=plan.filter(t=>t.title.trim());need(l.every(t=>t.to),'Выберите сотрудника для каждой задачи');while(l.length){const t=l[0];await rpc('task_save',{p_id:null,p_title:t.title.trim(),p_note:t.note||'',p_to:t.to,p_due:orNull(t.due),p_buy:!!t.buy,p_urgent:!!t.urgent});l.shift();plan=[...l]}plan=null;$('btext').value='';drawPlan();$('bnote').textContent=HINT;toast('Задачи отправлены')},
 rdel:async d=>{await rpc('role_drop',{p_key:d.id});close();toast('Должность удалена')},
+ladd:d=>$('l_'+d.k).insertAdjacentHTML('beforeend',esc(line(d.k==='us'?'Споты':'Товар'))),
+ldel:(d,b)=>b.closest('.li').remove(),
 pdel:d=>{plan.splice(+d.i,1);drawPlan()},
 yes:async d=>{await rpc('decide',{p_kind:d.c,p_id:d.id,p_ok:true});toast('Одобрено')},
 tst:async d=>{await rpc('task_status',{p_id:d.id,p_st:d.v});toast(d.v==='done'?'Готово':'В работе')},
@@ -309,8 +361,8 @@ $('q').addEventListener('input',render);
 
 /* вход и запуск */
 const HINT='Помощник разделит текст на задачи и предложит, кому их отдать. Перед отправкой всё можно поправить.';
-const TO={tasks:'tasks',money:'requests',posts:'posts',ops:'ops'};
-function go(t,ref){tab=t==='ops'?'money':TO[t]?t:'home';seg=t==='ops'?'ops':'';render();if(TO[t]&&ref&&get(TO[t],ref))A.open({c:TO[t],id:ref})}
+const TO={tasks:'tasks',money:'requests',posts:'posts',ops:'ops',deals:'deals'};
+function go(t,ref){tab=t==='ops'||t==='deals'?'money':TO[t]?t:'home';seg=t==='ops'?'ops':t==='deals'?(get('deals',ref)?.type==='Взаиморасчёт'?'barter':'debts'):'';render();if(TO[t]&&ref&&get(TO[t],ref))A.open({c:TO[t],id:ref})}
 function byHash(x){const m=/^#go-([a-z]+)(?:-([0-9a-f-]{36}))?$/.exec(x||'');if(m&&ready){history.replaceState(null,'',location.pathname);go(m[1],m[2])}}
 const pass=(l,ac)=>h`<label class="fld">${l}<input class="f" id="gpass" type="password" autocomplete="${ac}" required minlength="${ac==='new-password'?8:1}" maxlength="72"></label>`;
 const login=h`<label class="fld">Логин<input class="f" id="glogin" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="30"></label>`;
