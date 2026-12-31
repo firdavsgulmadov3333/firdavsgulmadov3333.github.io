@@ -272,7 +272,7 @@ $('plan').addEventListener('input',e=>{const d=e.target.dataset;if(d.p)plan[d.i]
 const A={
 out:async()=>{const s=canPush()&&await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();if(s){await sb.rpc('push_drop',{p_endpoint:s.endpoint});await s.unsubscribe().catch(()=>{})}localStorage.removeItem('push');await sb.auth.signOut({scope:'local'});location.reload()},
 gen:()=>{const a='abcdefghjkmnpqrstuvwxyz23456789',b=crypto.getRandomValues(new Uint32Array(10));$('fpass').value=[...b].map(x=>a[x%a.length]).join('')},
-push:async()=>{const p=await Notification.requestPermission();if(p!=='granted')return toast('Уведомления запрещены в настройках браузера');const{key}=await api('push_key');const reg=await navigator.serviceWorker.ready;
+push:async()=>{const p=await Notification.requestPermission();if(p!=='granted')return toast('Уведомления запрещены в настройках браузера');const{key}=await api('push_key');try{await navigator.serviceWorker.register('sw.js')}catch{throw{msg:'Этот браузер не разрешает уведомления. Откройте сайт в Chrome.'}}const reg=await navigator.serviceWorker.ready;
  const raw=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));let s=await reg.pushManager.getSubscription();if(s)await s.unsubscribe();s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw});
  const j=s.toJSON();await api('push_on',{endpoint:j.endpoint,keys:j.keys,test:true});localStorage.setItem('push',uid);await loadAll();if(sheet?.f==='me')close();toast('Уведомления включены')},
 go:d=>go(d.t,d.r),
