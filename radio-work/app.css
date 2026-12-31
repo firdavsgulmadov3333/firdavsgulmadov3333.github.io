@@ -138,3 +138,5 @@ dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .bell{position:relative}.bell i{font-style:normal;background:var(--mag);color:var(--onmag);border-radius:99px;padding:1px 8px;margin-inline-start:6px;font-size:13px}
 .it.new{border-inline-start:4px solid var(--mag);padding-inline-start:12px}
 .steps{margin:0;padding-inline-start:22px}
+
+.chk{border:0;padding:0;margin:0;display:grid;gap:10px}.chk legend{font-weight:600;padding:0;margin-bottom:6px}.chk label{display:flex;gap:10px;align-items:flex-start;min-height:28px;cursor:pointer}.chk input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:#d4145f}

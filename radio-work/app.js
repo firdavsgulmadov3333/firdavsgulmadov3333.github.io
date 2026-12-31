@@ -9,13 +9,18 @@ const put=(el,x)=>{el.innerHTML=esc(x)};
 
 const URL0='https://tuknrzldicrevmvsuwea.supabase.co',KEY='sb_publishable_U9BKX-9j1AllW6WdYYeE8w_K_GC8Ypv';
 const sb=supabase.createClient(URL0,KEY);
-const SHORT={director:'Директор',accountant:'Бухгалтер',office:'Офис-менеджер и SMM',sales:'Менеджер по рекламе',audio:'Аудиоредактор',host:'Ведущий',admin:'Админ'};
-const APPR=['director','admin'],OK={director:'ok_director',admin:'ok_admin'};
+/* должности лежат в базе, права там же и проверяются */
+const RIGHTS=[['tasks_all','Видит задачи всех сотрудников'],['money_see','Видит все заявки, приход и расход'],['pay','Выдаёт одобренные деньги, записывает приход и расход'],['posts','Видит рекламу и посты, готовит новые'],['publish','Отмечает выход любой одобренной публикации']];
+const rdef=k=>D.roles.find(r=>r.key===k);
+const rn=k=>rdef(k)?.name||'Сотрудник';
+const low=t=>t[0].toLowerCase()+t.slice(1);
+const can=p=>!!rdef(role)?.perms.includes(p);
+const APPR=['director','admin'],AN={director:'Директор',admin:'Админ'},OK={director:'ok_director',admin:'ok_admin'};
 const PAY=['Касса','Банк','Карта Хумо','Подотчёт'];
 const CAT={in:['Реклама','Спонсорство','Начальный остаток','Прочее'],out:['Офис','Зарплата','Реклама и SMM','Техника','Музыка и права','Транспорт','Налоги','Прочее']};
 const CHAN=['Instagram','Telegram','Эфир','Сайт'];
 
-const D={profiles:[],settings:[],tasks:[],requests:[],posts:[],ops:[],log:[],notices:[]};
+const D={roles:[],profiles:[],settings:[],tasks:[],requests:[],posts:[],ops:[],log:[],notices:[]};
 let me=null,role=null,uid=null,tab='home',seg='',month='',plan=null,sheet=null,ready=false,chan=null;
 const urls={};
 const two=n=>String(n).padStart(2,'0');
@@ -25,10 +30,10 @@ const fd=s=>{if(!s)return'';const d=s.length===10?new Date(s+'T00:00'):new Date(
 const ft=s=>{const d=new Date(s);return isNaN(d)?'':fd(s)+', '+two(d.getHours())+':'+two(d.getMinutes())};
 const cfg=()=>D.settings[0]||{};
 const who=id=>D.profiles.find(p=>p.id===id);
-const nm=id=>{const p=who(id);return p?p.name+' ('+SHORT[p.role].toLowerCase().replace('smm','SMM')+')':'Сотрудник'};
+const nm=id=>{const p=who(id);return p?p.name+' ('+low(rn(p.role))+')':'Сотрудник'};
 const by=(a,f,dir=-1)=>[...a].sort((x,y)=>(x[f]||'')<(y[f]||'')?-dir:dir);
 const boss=()=>APPR.includes(role);
-const books=()=>boss()||role==='accountant';
+const books=()=>can('money_see');
 const num=v=>Math.round(parseFloat(String(v).replace(/\s/g,'').replace(',','.'))*100)/100;
 
 /* сервер: права и порядок согласования проверяются там */
@@ -40,8 +45,8 @@ async function api(action,b={}){
 async function rpc(fn,args){const{data,error}=await sb.rpc(fn,args);if(error)fail(error);api('flush').catch(()=>{});await loadAll();return data}
 const LIM={log:500,notices:100};
 async function load(t){
- let out=[];const key=t==='log'||t==='notices'||t==='settings'||t==='profiles'?'id':'at';
- for(let i=0;;i+=1000){let q=sb.from(t).select('*').order(key,{ascending:false});if(key!=='id')q=q.order('id');q=LIM[t]?q.limit(LIM[t]):q.range(i,i+999);const{data,error}=await q;if(error)throw error;out=out.concat(data);if(LIM[t]||data.length<1000)break}
+ let out=[];const key=t==='roles'?'key':t==='log'||t==='notices'||t==='settings'||t==='profiles'?'id':'at';
+ for(let i=0;;i+=1000){let q=sb.from(t).select('*').order(key,{ascending:false});if(key==='at')q=q.order('id');q=LIM[t]?q.limit(LIM[t]):q.range(i,i+999);const{data,error}=await q;if(error)throw error;out=out.concat(data);if(LIM[t]||data.length<1000)break}
  D[t]=out}
 const need4=()=>Object.keys(D).filter(t=>(t!=='log'||role==='admin')&&(t!=='ops'||books()));
 async function loadAll(){try{await Promise.all(need4().map(load));$('note').hidden=true}catch(e){console.error(e);off('Не удалось обновить данные. Проверьте интернет.')}
@@ -61,7 +66,7 @@ const TL={new:['Новая','wait'],doing:['В работе','ok'],done:['Гот
 const tag=x=>h`<span class="tag ${x[1]}">${x[0]}</span>`;
 const mayAct=r=>boss()&&!r[OK[role]]&&!okd(r)&&!rej(r);
 function chain(r,post){
- const a=APPR.map(k=>{const o=r[OK[k]];return[SHORT[k],o?(o.v?'y':'n'):okd(r)?'x':rej(r)?'':'w']});
+ const a=APPR.map(k=>{const o=r[OK[k]];return[AN[k],o?(o.v?'y':'n'):okd(r)?'x':rej(r)?'':'w']});
  const s=post?pst(r):st(r);
  const tail=post?[['Публикация',s==='closed'?'y':s==='approved'?'w':'']]:[['Выплата',r.paid?'y':s==='approved'?'w':''],['Чек',s==='closed'?'y':s==='paid'||s==='report'?'w':'']];
  const word={y:'готово',n:'отказ',w:'ожидает',x:'не требуется'};
@@ -72,26 +77,26 @@ function chain(r,post){
 const decide=(col,r)=>mayAct(r)?h`<div class="row"><button class="btn g" data-a="yes" data-c="${col}" data-id="${r.id}">Одобрить</button><button class="btn r" data-a="form" data-f="no" data-c="${col}" data-id="${r.id}">Отклонить</button></div>`:'';
 const reqCard=r=>h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="requests" data-id="${r.id}">№ ${r.n}. ${r.title}</button><span class="sum">${money(r.sum)}</span></div>
 <div class="row sp"><small>${nm(r.by)}, ${fd(r.at)}</small>${tag(RL[st(r)])}</div><p>${r.why}</p>${chain(r)}${decide('requests',r)}
-${st(r)==='approved'&&role==='accountant'?h`<div><button class="btn p" data-a="form" data-f="pay" data-id="${r.id}">Выплатить</button></div>`:''}
+${st(r)==='approved'&&can('pay')?h`<div><button class="btn p" data-a="form" data-f="pay" data-id="${r.id}">Выплатить</button></div>`:''}
 ${st(r)==='paid'&&r.by===uid?h`<div><button class="btn p" data-a="open" data-c="requests" data-id="${r.id}">Приложить чек</button></div>`:''}
-${st(r)==='report'&&role==='accountant'?h`<div><button class="btn p" data-a="open" data-c="requests" data-id="${r.id}">Проверить чек</button></div>`:''}</article>`;
+${st(r)==='report'&&can('pay')?h`<div><button class="btn p" data-a="open" data-c="requests" data-id="${r.id}">Проверить чек</button></div>`:''}</article>`;
 const postCard=p=>h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="posts" data-id="${p.id}">${p.title}</button>${tag(PL[pst(p)])}</div>
 <small>${p.kind}, ${p.chan}, выход ${fd(p.date)}. ${nm(p.by)}${p.client?', клиент: '+p.client:''}</small><p>${p.why}</p>${chain(p,1)}${decide('posts',p)}
 ${pst(p)==='approved'&&canPub(p)?h`<div><button class="btn p" data-a="form" data-f="pub" data-id="${p.id}">Отметить публикацию</button></div>`:''}</article>`;
-const canPub=p=>p.by===uid||role==='office'||role==='admin';
+const canPub=p=>p.by===uid||can('publish');
 const taskCard=t=>h`<article class="it"><div class="h"><button class="open" data-a="open" data-c="tasks" data-id="${t.id}">${t.title}</button>${tag(TL[t.st])}</div>
 <small>${t.to===uid?'От: '+nm(t.by):'Кому: '+nm(t.to)}${t.due?h`, <span class="${t.st!=='done'&&t.due<day()?'late':''}">до ${fd(t.due)}</span>`:''}${t.urgent?h`, <span class="late">срочно</span>`:''}</small>
 ${t.to===uid&&t.st!=='done'?h`<div class="row">${t.st==='new'?h`<button class="btn" data-a="tst" data-v="doing" data-id="${t.id}">Взять в работу</button>`:''}<button class="btn g" data-a="tst" data-v="done" data-id="${t.id}">Готово</button>${t.buy&&!D.requests.some(r=>r.task===t.id)?h`<button class="btn p" data-a="form" data-f="req" data-task="${t.id}">Сделать заявку на деньги</button>`:''}</div>`:''}</article>`;
 const list=(a,f,e)=>h`<div class="list">${a.length?a.map(f):h`<p class="empty">${e}</p>`}</div>`;
 
 /* что видит роль */
-const myReq=()=>boss()||role==='accountant'?D.requests:D.requests.filter(r=>r.by===uid);
+const myReq=()=>books()?D.requests:D.requests.filter(r=>r.by===uid);
 const myPosts=()=>D.posts;
 const myTasks=()=>boss()?D.tasks:D.tasks;
-const TABS=()=>[['home','Сегодня'],['tasks','Задачи'],['money','Деньги'],...(role==='accountant'||role==='audio'?[]:[['posts','Реклама']]),...(role==='admin'?[['staff','Люди'],['log','Журнал']]:[])];
+const TABS=()=>[['home','Сегодня'],['tasks','Задачи'],['money','Деньги'],...(can('posts')?[['posts','Реклама']]:[]),...(role==='admin'?[['staff','Люди'],['log','Журнал']]:[])];
 function waiting(){
  const o={req:[],post:[],task:D.tasks.filter(t=>t.to===uid&&t.st!=='done')};
- for(const r of D.requests){const s=st(r);if(mayAct(r)||(role==='accountant'&&(s==='approved'||s==='report'))||(r.by===uid&&(s==='rejected'||s==='paid')))o.req.push(r)}
+ for(const r of D.requests){const s=st(r);if(mayAct(r)||(can('pay')&&(s==='approved'||s==='report'))||(r.by===uid&&(s==='rejected'||s==='paid')))o.req.push(r)}
  for(const p of D.posts){const s=pst(p);if(mayAct(p)||(p.by===uid&&(s==='rejected'||s==='approved')))o.post.push(p)}
  return o}
 const live=()=>D.ops.filter(o=>!o.void);
@@ -133,20 +138,23 @@ posts(){let a=myPosts().filter(p=>hit(p.title,p.text,p.client,p.contract,p.chan,
  return list(by(a,'date',1),postCard,'Здесь пока нет материалов.')},
 log(){const a=D.log.filter(l=>(!seg||l.who===seg)&&hit(l.text,nm(l.who)));
  return list(a,l=>h`<article class="it" style="gap:2px"><h3>${l.text}</h3><small>${nm(l.who)}, ${ft(l.at)}</small></article>`,'Записей нет.')},
-staff(){return list([...D.profiles].filter(p=>hit(p.name,p.login,SHORT[p.role])).sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name,'ru')),p=>h`<article class="it"><div class="h"><button class="open" data-a="form" data-f="user" data-id="${p.id}">${p.name}</button>${p.active?h`<span class="tag ok">Вход включён</span>`:h`<span class="tag no">Вход отключён</span>`}</div><small>${SHORT[p.role]}, логин: ${p.login}</small></article>`,'Сотрудников нет.')},
+staff(){if(seg==='roles')return list([...D.roles].filter(r=>hit(r.name,r.about)).sort(rsort),r=>h`<article class="it"><div class="h">${r.base?h`<h3>${r.name}</h3>`:h`<button class="open" data-a="form" data-f="role" data-id="${r.key}">${r.name}</button>`}<small>${D.profiles.filter(p=>p.role===r.key&&p.active).length} чел.</small></div>${r.about?h`<p>${r.about}</p>`:''}<small>${rights(r)}</small></article>`,'Ничего не найдено.');
+ return list([...D.profiles].filter(p=>hit(p.name,p.login,rn(p.role))).sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name,'ru')),p=>h`<article class="it"><div class="h"><button class="open" data-a="form" data-f="user" data-id="${p.id}">${p.name}</button>${p.active?h`<span class="tag ok">Вход включён</span>`:h`<span class="tag no">Вход отключён</span>`}</div><small>${rn(p.role)}, логин: ${p.login}</small></article>`,'Сотрудников нет.')},
 notices(){return list(D.notices,n=>h`<article class="it ${n.read_at?'':'new'}" style="gap:2px"><button class="open" data-a="go" data-t="${n.tab}" data-r="${n.ref}">${n.title}</button><p>${n.body}</p><small>${ft(n.at)}</small></article>`,'Уведомлений пока нет.')}};
+const rsort=(a,b)=>b.base-a.base||a.name.localeCompare(b.name,'ru');
+const rights=r=>[...(APPR.includes(r.key)?['Одобряет деньги, рекламу и посты']:[]),...RIGHTS.filter(([k])=>r.perms.includes(k)).map(x=>x[1]),...(r.key==='admin'?['Записывает приход и расход','Создаёт входы и должности, видит журнал']:[])].map(t=>t+'. ').join('')||'Свои задачи и свои заявки на деньги.';
 const rest=()=>{const a=PAY.map(m=>[m,live().filter(o=>o.method===m).reduce((s,o)=>s+(o.type==='in'?1:-1)*o.sum,0)]).filter(x=>x[1]);return a.length?h`<dl>${a.map(([m,v])=>h`<dt>${m}</dt><dd class="sum ${v<0?'late':''}">${money(v)}</dd>`)}</dl>`:h`<p class="s">Записей ещё нет. Начните с прихода «Начальный остаток».</p>`};
 const canPush=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
 const ios=()=>/iPhone|iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const pushOn=()=>canPush()&&Notification.permission==='granted'&&localStorage.getItem('push')===uid;
 const notifyHint=()=>pushOn()?'':h`<section><h2>Уведомления на это устройство</h2>${canPush()?h`<p>Новые задачи и заявки будут приходить, даже когда сайт закрыт.</p><p style="margin-top:10px"><button class="btn" data-a="push">Включить уведомления</button></p>`:ios()?h`<ol class="steps"><li>Откройте этот сайт в Safari и нажмите «Поделиться».</li><li>Выберите «На экран Домой».</li><li>Откройте сайт с появившейся иконки, войдите и включите уведомления.</li></ol>`:h`<p>Этот браузер не поддерживает уведомления. Откройте сайт в Chrome.</p>`}</section>`;
 const SEG={tasks:()=>[['','Открытые'],['done','Готовые'],['mine','Поставил я']],
- money:()=>[['','Заявки'],['closed','Закрытые'],...(boss()||role==='accountant'?[['ops','Приход и расход']]:[])],
+ money:()=>[['','Заявки'],['closed','Закрытые'],...(books()?[['ops','Приход и расход']]:[])],
  posts:()=>[['','В работе'],['closed','Вышли и отклонены']],
- log:()=>[['','Все'],...D.profiles.map(p=>[p.id,p.name])],staff:()=>[['','Все сотрудники']],notices:()=>[['','Последние']]};
+ log:()=>[['','Все'],...D.profiles.map(p=>[p.id,p.name])],staff:()=>[['','Сотрудники'],['roles','Должности']],notices:()=>[['','Последние']]};
 const ACT={home:()=>[['req','Заявка на деньги']],tasks:()=>[['task','Новая задача']],
- money:()=>seg==='ops'?(role==='accountant'||role==='admin'?[['in','Записать приход'],['out','Записать расход']]:[]):[['req','Заявка на деньги']],
- posts:()=>role==='accountant'||role==='audio'?[]:[['post','Новый материал']],log:()=>[],staff:()=>[['user','Добавить сотрудника']],notices:()=>[]};
+ money:()=>seg==='ops'?(can('ops')?[['in','Записать приход'],['out','Записать расход']]:[]):[['req','Заявка на деньги']],
+ posts:()=>can('posts')?[['post','Новый материал']]:[],log:()=>[],staff:()=>seg==='roles'?[['role','Добавить должность']]:[['user','Добавить сотрудника']],notices:()=>[]};
 
 function render(){
  $('gate').hidden=!!role;$('app').hidden=!role;if(!role)return;
@@ -170,7 +178,7 @@ const pics=a=>{if(!a?.length)return'';const miss=a.filter(f=>!urls[f.path]);if(m
 async function sign(a){a.forEach(f=>urls[f.path]='-');const{data}=await sb.storage.from('files').createSignedUrls(a.map(f=>f.path),3600);(data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl});setTimeout(()=>a.forEach(f=>delete urls[f.path]),3.4e6);if(sheet?.c)detail()}
 const hd=t=>h`<div class="hd"><h2>${t}</h2><button type="button" data-a="close" aria-label="Закрыть">×</button></div>`;
 const dl=a=>h`<dl>${a.filter(x=>x[1]).map(([k,v])=>h`<dt>${k}</dt><dd>${v}</dd>`)}</dl>`;
-const dec=r=>APPR.map(a=>[r[OK[a]]?nm(r[OK[a]].who):SHORT[a],r[OK[a]]&&(r[OK[a]].v?'Одобрено':'Отклонено: '+r[OK[a]].why)+', '+ft(r[OK[a]].at)]);
+const dec=r=>APPR.map(a=>[r[OK[a]]?nm(r[OK[a]].who):AN[a],r[OK[a]]&&(r[OK[a]].v?'Одобрено':'Отклонено: '+r[OK[a]].why)+', '+ft(r[OK[a]].at)]);
 const upl=(t='Фото или PDF чека',id='ffile',req)=>h`<label class="fld">${t}<input class="f" type="file" id="${id}" accept="image/jpeg,image/png,image/webp,application/pdf" multiple ${req?new H('required'):''}></label>`;
 function detail(){
  const {c,id}=sheet,r=D[c].find(x=>x.id===id);if(!r)return close();
@@ -179,9 +187,9 @@ function detail(){
  requests:()=>{const s=st(r);return h`${hd('Заявка № '+r.n)}<div class="row sp"><h3>${r.title}</h3><span class="sum">${money(r.sum)}</span></div>${chain(r)}
  ${dl([['Состояние',RL[s][0]],['Кто просит',nm(r.by)+', '+ft(r.at)],['Вид',r.kind],['Обоснование',r.why],['Кому платить',r.pay_to],['Способ',r.method],['Нужно к',fd(r.due)],['Правило',r.one&&'Достаточно одного одобрения'],...dec(r),['Выплачено',r.paid&&money(r.paid.sum)+', '+r.paid.who+', '+r.paid.method+(r.paid.doc?', документ '+r.paid.doc:'')+', '+ft(r.paid.at)],['Отчёт принят',r.closed&&ft(r.closed)]])}
  ${pics(r.files)}${decide('requests',r)}
- ${(s==='paid'||s==='report')&&(r.by===uid||role==='accountant')?h`${upl()}<button class="btn" data-a="attach" data-id="${id}">Приложить</button>`:''}
- ${s==='approved'&&role==='accountant'?h`<button class="btn p" data-a="form" data-f="pay" data-id="${id}">Выплатить</button>`:''}
- ${s==='report'&&role==='accountant'?h`<button class="btn p" data-a="accept" data-id="${id}">Принять отчёт и закрыть</button>`:''}
+ ${(s==='paid'||s==='report')&&(r.by===uid||can('pay'))?h`${upl()}<button class="btn" data-a="attach" data-id="${id}">Приложить</button>`:''}
+ ${s==='approved'&&can('pay')?h`<button class="btn p" data-a="form" data-f="pay" data-id="${id}">Выплатить</button>`:''}
+ ${s==='report'&&can('pay')?h`<button class="btn p" data-a="accept" data-id="${id}">Принять отчёт и закрыть</button>`:''}
  ${s==='rejected'&&r.by===uid?h`<button class="btn p" data-a="form" data-f="req" data-id="${id}">Исправить и отправить снова</button>`:''}`},
  posts:()=>{const s=pst(r);return h`${hd(r.title)}${chain(r,1)}${dl([['Состояние',PL[s][0]],['Где выйдет',r.chan],['Когда',fd(r.date)],['Автор',nm(r.by)],['Вид',r.kind],['Клиент',r.client],['Договор',r.contract],['Текст',r.text],['Обоснование',r.why],...dec(r),['Вышло',r.published&&ft(r.published.at)]])}
  ${r.published?.link?h`<a href="${r.published.link}" target="_blank" rel="noopener">Открыть публикацию</a>`:''}${pics(r.files)}${r.contract_files?.length?h`<h3>Договор</h3>${pics(r.contract_files)}`:''}${decide('posts',r)}
@@ -193,7 +201,7 @@ function detail(){
  ${(r.by===uid||boss())&&r.st!=='done'?h`<button class="btn" data-a="form" data-f="task" data-id="${id}">Изменить задачу</button>`:''}`},
  ops:()=>h`${hd(r.type==='in'?'Приход':'Расход')}<div class="row sp"><h3>${r.what}</h3><span class="sum ${r.type}">${money(r.sum)}</span></div>${dl([[r.type==='in'?'От кого':'Кому',r.who],['Дата',fd(r.date)],['Статья',r.cat],['Способ',r.method],['Документ',r.doc],['Записал',nm(r.by)+', '+ft(r.at)],['Отменено',r.void&&r.void.why+', '+ft(r.void.at)]])}${pics(r.files)}
  ${r.req?h`<button class="link" data-a="open" data-c="requests" data-id="${r.req}">Открыть заявку</button>`:''}
- ${!r.void&&(role==='accountant'||role==='admin')?h`<button class="btn r" data-a="form" data-f="void" data-id="${id}">Отменить запись</button>`:''}`};
+ ${!r.void&&can('ops')?h`<button class="btn r" data-a="form" data-f="void" data-id="${id}">Отменить запись</button>`:''}`};
  put($('sheet'),h`<div class="view">${X[c]()}</div>`);
 }
 const inp=(id,l,v,o={})=>h`<label class="fld">${l}<input class="f" id="${id}" value="${v??''}" type="${o.t||'text'}" ${o.opt?'':new H('required')} ${o.t==='text'||!o.t?new H('maxlength="300"'):''} ${o.m?new H('inputmode="decimal"'):''} placeholder="${o.p||''}">${o.s?h`<small>${o.s}</small>`:''}</label>`;
@@ -227,13 +235,18 @@ task(s){const t=get('tasks',s.id);return[t?'Изменить задачу':'Но
   await rpc('task_save',{p_id:orNull(t?.id),p_title:val('ftitle'),p_note:val('fnote'),p_to:val('fto'),p_due:orNull(val('fdue')),p_buy:!!val('fbuy'),p_urgent:!!t?.urgent});return t?'Сохранено':'Задача отправлена'}]},
 set(){return['Настройки',inp('flim','Одного одобрения достаточно до суммы, сомони',cfg().one_under||0,{m:1,s:'0 означает, что всегда нужны оба: директор и админ. Для рекламы и постов всегда нужны оба.'}),'Сохранить',async()=>{const l=num(val('flim')||0);need(l>=0,'Укажите сумму числом');await rpc('settings_save',{p_one_under:l});return'Настройки сохранены'}]},
 user(s){const u=who(s.id),self=u?.id===uid;return[u?u.name:'Новый сотрудник',h`${inp('fname','Имя',u?.name,{p:'Имя и фамилия'})}${u?h`<p>Логин: <b>${u.login}</b></p>`:h`<label class="fld">Логин<input class="f" id="flogin" required autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="30" placeholder="например, office"><small>Латинские буквы и цифры</small></label>`}
- ${self?'':sel('frole','Роль',Object.entries(SHORT),u?.role||'office')}
+ ${self?'':sel('frole','Должность',[...D.roles].sort(rsort).map(r=>[r.key,r.name]),u?.role||'office')}
  <label class="fld">${u?'Новый пароль, если нужно сменить':'Пароль'}<input class="f" id="fpass" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="8" maxlength="72" ${u?'':new H('required')}><small>Не короче 8 знаков. Передайте его сотруднику лично, потом увидеть пароль нельзя, только сменить.</small></label>
  <div><button class="btn" type="button" data-a="gen">Придумать пароль</button></div>
  ${u&&!self?sel('factive','Вход на сайт',[['1','Включён'],['','Отключён']],u.active?'1':''):''}`,u?'Сохранить':'Создать вход',async()=>{
   const d={name:val('fname'),role:self?role:val('frole'),password:$('fpass').value};
   if(u)await api('user_edit',{...d,id:u.id,active:self||!!val('factive')});else await api('user_add',{...d,login:val('flogin')});await loadAll();return u?'Сохранено':'Вход создан'}]},
-me(){return[me.name,h`<p>${SHORT[role]}, логин: ${me.login}</p>${pushOn()?h`<p>Уведомления на этом устройстве включены.</p>`:notifyHint()}
+role(s){const r=rdef(s.id),used=D.profiles.filter(p=>p.role===s.id);return[r?r.name:'Новая должность',h`${inp('fname','Название',r?.name,{p:'Например, водитель'})}${area('fabout','Чем занимается',r?.about,{opt:1,p:'Например: поездки, доставка, машина'})}<p class="s">По этому описанию помощник поймёт, какие поручения отдавать.</p>
+ <fieldset class="chk"><legend>Что доступно</legend><p class="s">Свои задачи и свои заявки на деньги есть у каждого.</p>${RIGHTS.map(([k,t])=>h`<label><input type="checkbox" id="fr_${k}" ${r?.perms.includes(k)?new H('checked'):''}>${t}</label>`)}</fieldset>
+ <p class="s">Одобряют деньги, рекламу и посты только директор и админ. Другой должности это право не дать.</p>
+ ${r?used.length?h`<p class="s">Удалить нельзя, пока должность у кого-то стоит: ${used.map(p=>p.name).join(', ')}.</p>`:h`<div><button class="btn r" type="button" data-a="rdel" data-id="${r.key}">Удалить должность</button></div>`:''}`,r?'Сохранить':'Создать должность',async()=>{
+  await rpc('role_save',{p_key:orNull(r?.key),p_name:val('fname'),p_about:val('fabout'),p_perms:RIGHTS.map(x=>x[0]).filter(k=>$('fr_'+k).checked)});return r?'Сохранено':'Должность создана'}]},
+me(){return[me.name,h`<p>${rn(role)}, логин: ${me.login}</p>${pushOn()?h`<p>Уведомления на этом устройстве включены.</p>`:notifyHint()}
  <label class="fld">Новый пароль<input class="f" id="fpass" type="password" autocomplete="new-password" minlength="8" maxlength="72" required><small>Не короче 8 знаков</small></label>`,'Сменить пароль',async()=>{const{error}=await sb.auth.updateUser({password:$('fpass').value});if(error)throw{msg:/different|same/i.test(error.message)?'Новый пароль совпадает со старым':'Не удалось сменить пароль. Попробуйте другой, посложнее.'};return'Пароль изменён'}]}};
 F.in=F.out=F.op;
 function form(s){sheet={...s};const[t,b,go]=F[s.f](s);put($('sheet'),h`<form id="form">${hd(t)}${b}<p class="err" id="ferr" role="alert" hidden></p><button class="btn p" id="fgo">${go}</button>${s.f==='me'?h`<button class="btn" type="button" data-a="out">Выйти</button>`:''}</form>`);if(!$('sheet').open)$('sheet').showModal();$('sheet').scrollTop=0}
@@ -250,9 +263,11 @@ async function upload(dir,id='ffile'){const o=[];for(const f0 of $(id)?.files||[
 /* помощник */
 const KEYS=[['audio',/плейлист|песн|музык|трек|джингл|монтаж|звук|аудио/i],['sales',/реклам|спонсор|клиент|договор|ролик|прайс/i],['accountant',/зарплат|налог|счёт|счет|оплат|бухгалт|отч[её]т по ден/i],['host',/эфир|гост|ведущ|программ|сценари|интервью/i],['office',/.*/]];
 const BUY=/куп|закуп|заказ|приобре/i;
+const stems=t=>(t.toLowerCase().match(/[а-яёa-z]{4,}/g)||[]).filter(w=>!/^(друг|разн|работ|новы|радио|котор|чтобы|делае|заним|отвеч|помощ|менедж)/.test(w)).map(w=>w.slice(0,5));
+const ownRole=p=>{const w=stems(p);return D.roles.find(r=>!r.base&&stems(r.name+' '+r.about).some(x=>w.includes(x)))?.key};
 function rules(text){const out=[];let buying=false;
  for(let p of text.split(/[\n;,.]+|\s+и\s+(?=\p{L}+ть\s)/u)){p=p.trim().replace(/^(и|а также|ещ[её]|потом|надо|нужно)\s+/i,'').replace(/^(и|надо|нужно)\s+/i,'');if(p.length<3)continue;
-  const verb=/^\p{L}+(ть|ти|чь)(ся)?\b/iu.test(p)||/\p{L}+ть\s/u.test(p);let to=KEYS.find(k=>k[1].test(p))[0];
+  const verb=/^\p{L}+(ть|ти|чь)(ся)?\b/iu.test(p)||/\p{L}+ть\s/u.test(p);let to=ownRole(p)||KEYS.find(k=>k[1].test(p))[0];
   if(BUY.test(p)){buying=true;out.push({role:'office',title:p,buy:true})}
   else if(buying&&!verb&&to==='office')out[out.length-1].title+=', '+p;
   else{buying=false;out.push({role:to,title:p,buy:false})}}
@@ -280,6 +295,7 @@ tab:d=>{tab=d.v;seg='';$('q').value='';scrollTo(0,0);render();if(tab==='notices'
 open:d=>{sheet={c:d.c,id:d.id};put($('sheet'),'');detail();if(!$('sheet').open)$('sheet').showModal();$('sheet').scrollTop=0},
 close,form:d=>form({f:d.f,c:d.c,id:d.id,task:d.task}),split,
 send:async()=>{const l=plan.filter(t=>t.title.trim());need(l.every(t=>t.to),'Выберите сотрудника для каждой задачи');while(l.length){const t=l[0];await rpc('task_save',{p_id:null,p_title:t.title.trim(),p_note:t.note||'',p_to:t.to,p_due:orNull(t.due),p_buy:!!t.buy,p_urgent:!!t.urgent});l.shift();plan=[...l]}plan=null;$('btext').value='';drawPlan();$('bnote').textContent=HINT;toast('Задачи отправлены')},
+rdel:async d=>{await rpc('role_drop',{p_key:d.id});close();toast('Должность удалена')},
 pdel:d=>{plan.splice(+d.i,1);drawPlan()},
 yes:async d=>{await rpc('decide',{p_kind:d.c,p_id:d.id,p_ok:true});toast('Одобрено')},
 tst:async d=>{await rpc('task_status',{p_id:d.id,p_st:d.v});toast(d.v==='done'?'Готово':'В работе')},
@@ -287,7 +303,7 @@ attach:async d=>{if(!$('ffile').files.length)return toast('Выберите фа
 accept:async d=>{await rpc('request_accept',{p_id:d.id});close();toast('Заявка закрыта')},
 copy:async()=>{const a=by(D.ops.filter(o=>o.date.startsWith(month)&&!o.void),'date',1),t=[['Дата','Тип','Сумма','Кому или от кого','За что','Статья','Способ','Документ'],...a.map(o=>[o.date,o.type==='in'?'Приход':'Расход',String(o.sum).replace('.',','),o.who,o.what,o.cat,o.method,o.doc])].map(r=>r.map(x=>{x=String(x??'').replace(/[\t\n]/g,' ');return /^[=+@-]/.test(x)?"'"+x:x}).join('\t')).join('\n');try{await navigator.clipboard.writeText(t);toast('Скопировано, можно вставить в Excel')}catch{toast('Не удалось скопировать')}}};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=A[b.dataset.a];if(!f)return;const r=f(b.dataset,b);if(r?.then){if(b.dataset.a!=='split')b.disabled=true;try{await r}catch(x){console.error(x);toast(x?.msg||'Не сохранилось. Проверьте связь и попробуйте ещё раз.')}finally{if(b.dataset.a!=='split')b.disabled=false}}});
-document.addEventListener('change',e=>{if(e.target.id==='fkind'&&$('adv'))$('adv').hidden=e.target.value!=='Реклама';if(e.target.id==='month'){month=e.target.value;render()}});
+document.addEventListener('change',e=>{if(e.target.checked&&e.target.id==='fr_pay')$('fr_money_see').checked=true;if(e.target.checked&&e.target.id==='fr_publish')$('fr_posts').checked=true;if(e.target.id==='fkind'&&$('adv'))$('adv').hidden=e.target.value!=='Реклама';if(e.target.id==='month'){month=e.target.value;render()}});
 $('q').addEventListener('input',render);
 
 
