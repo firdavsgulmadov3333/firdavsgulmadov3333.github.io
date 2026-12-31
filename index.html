@@ -5818,6 +5818,11 @@ $("gift").onclick = () => {
   sheet("Заказать", [it("🎙 Песня и привет в эфир", "Ведущий поставит песню и назовёт имя", () => orderForm(false)), it("🎤 Поздравление голосом артиста", "Запись в приложении и в эфире", () => orderForm(true)), it("🧾 Мои заказы", orders.length ? "Всего: " + orders.length : "Пока пусто", openOrders)]);
 };
 giftTip();
+/* orders need the radio server: no server, no gift */
+if (!SRV) {
+  [$("gift"), $("gtip"), $("ntf").closest(".row")].forEach((e) => e.style.display = "none");
+  document.querySelector(".dialcard").style.paddingBottom = "18px";
+}
 </script>
 </body>
 </html>
