@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tuknrzldicrevmvsuwea.supabase.co; connect-src 'self' https://tuknrzldicrevmvsuwea.supabase.co wss://tuknrzldicrevmvsuwea.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#21124f">
+<title>Новое Радио: работа</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Радио: работа">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+<div id="gate"><div>
+<div class="bars5" aria-hidden="true"><i style="height:35%"></i><i style="height:70%"></i><i style="height:100%"></i><i style="height:55%"></i><i style="height:80%"></i><i style="height:40%"></i></div>
+<h1 id="gtitle">Новое Радио: работа</h1>
+<div id="gform"><p>Загружаю…</p></div>
+</div></div>
+
+<div id="app" hidden>
+<aside id="side"><div class="brand">Новое Радио</div><nav id="nav" aria-label="Разделы"></nav>
+<button id="who" data-a="form" data-f="me"></button></aside>
+<main id="page">
+<div id="top"><h1 id="title"></h1><div class="row" id="acts"></div></div>
+<p id="note" hidden></p>
+<div id="brief" hidden>
+<label for="btext">Что нужно сделать?</label>
+<textarea id="btext" maxlength="6000" placeholder="Например: купить в офис бумагу и освежитель, добавить новые песни в плейлист, поставить в эфир новую рекламу"></textarea>
+<div class="plan" id="plan"></div>
+<div class="row"><button class="btn p" id="bgo" data-a="split">Разобрать по сотрудникам</button><button class="btn p" id="bsend" data-a="send" hidden>Отправить задачи</button><small id="bnote"></small></div>
+</div>
+<div id="tools" hidden><div class="seg" id="seg"></div><input id="q" type="search" placeholder="Найти" aria-label="Поиск по списку"></div>
+<div id="view"></div>
+</main></div>
+<dialog id="sheet"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="vendor/supabase.js"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
