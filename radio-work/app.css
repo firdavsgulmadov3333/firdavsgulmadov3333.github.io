@@ -1,3 +1,6 @@
+@font-face{font-family:Geologica;src:url(vendor/geologica-cyrillic-ext-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0460-048F,U+0492-04AF,U+04B2-052F}
+@font-face{font-family:Geologica;src:url(vendor/geologica-cyrillic-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:Geologica;src:url(vendor/geologica-latin-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+2212}
 @font-face{font-family:Manrope;src:url(vendor/manrope-cyrillic-wght-normal.woff2) format('woff2');font-weight:200 900;font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:Manrope;src:url(vendor/manrope-latin-wght-normal.woff2) format('woff2');font-weight:200 900;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:Unbounded;src:url(vendor/unbounded-cyrillic-wght-normal.woff2) format('woff2');font-weight:200 900;font-display:swap;unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
@@ -9,9 +12,9 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,Geologica,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,p{margin:0}
-h1{font:700 clamp(24px,3.4vw,34px)/1.12 Unbounded,Manrope,sans-serif;letter-spacing:-.02em;text-wrap:balance}
+h1{font:700 clamp(24px,3.4vw,34px)/1.12 Unbounded,Geologica,sans-serif;letter-spacing:-.02em;text-wrap:balance}
 h2{font-size:19px;line-height:1.25;font-weight:800}
 h3{font-size:16.5px;line-height:1.35;font-weight:700;overflow-wrap:anywhere}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -42,7 +45,7 @@ small,.s{font-size:14px;color:var(--mut)}
 /* каркас */
 #app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
 #side{background:var(--deep);color:#fff;padding:22px 14px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh}
-.brand{font:700 17px/1.2 Unbounded,sans-serif;padding:0 10px}
+.brand{font:700 17px/1.2 Unbounded,Geologica,sans-serif;padding:0 10px}
 #nav{display:grid;gap:4px}
 #nav button{border:0;background:none;color:#dcd4f6;min-height:46px;padding:0 12px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700;text-align:start}
 #nav button:hover{background:var(--deep2)}
@@ -90,7 +93,7 @@ section>h2{margin-bottom:10px}
 .chain .x{opacity:.65}
 .nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-bottom:22px}
 .cols .nums{grid-template-columns:1fr;gap:12px}
-.nums b{display:block;font:700 clamp(18px,2.4vw,25px)/1.2 Unbounded,sans-serif;font-variant-numeric:tabular-nums}
+.nums b{display:block;font:700 clamp(18px,2.4vw,25px)/1.2 Unbounded,Geologica,sans-serif;font-variant-numeric:tabular-nums}
 .bars{display:grid;gap:11px}
 .bars div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:15px}
 .bars u{grid-column:1/-1;height:9px;border-radius:2px;background:var(--soft);text-decoration:none;display:block}
@@ -141,7 +144,7 @@ dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 
 .chk{border:0;padding:0;margin:0;display:grid;gap:10px}.chk legend{font-weight:600;padding:0;margin-bottom:6px}.chk label{display:flex;gap:10px;align-items:flex-start;min-height:28px;cursor:pointer}.chk input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:#d4145f}
 .half{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 36px;align-items:start}.half.in2{gap:14px 28px}.half h3{margin:0 0 6px}
-.big{font:700 clamp(20px,2.6vw,27px)/1.2 Unbounded,sans-serif;font-variant-numeric:tabular-nums;margin:0 0 10px}.big.in{color:var(--ok,#0b7a55)}
+.big{font:700 clamp(20px,2.6vw,27px)/1.2 Unbounded,Geologica,sans-serif;font-variant-numeric:tabular-nums;margin:0 0 10px}.big.in{color:var(--ok,#0b7a55)}
 .prog{display:grid;gap:4px;margin-bottom:12px}.prog u{height:8px;border-radius:2px;background:var(--soft);text-decoration:none;display:block}.prog u i{display:block;height:100%;border-radius:2px;background:var(--mag)}
 .line{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:6px}.past{margin-top:24px}.past summary{cursor:pointer;font-weight:600;padding:10px 0}
 .lines{border:1px solid var(--line);border-radius:10px;padding:14px;margin:0;display:grid;gap:12px;min-width:0}.lines legend{font-weight:700;padding:0 6px}
@@ -154,3 +157,14 @@ dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 #per .step{display:flex;align-items:center;gap:8px}
 #per .step .btn{min-width:44px;padding:0 10px}
 #per label{display:flex;align-items:center;gap:6px}
+
+/* таджикский: Manrope и Unbounded не знают букв ғ ӣ қ ӯ ҳ ҷ */
+:root[lang=tg] :is(body,h1,.brand,.nums b,.big){font-family:Geologica,sans-serif}
+.lang{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;align-self:start}
+.lang button{border:0;background:none;min-width:44px;min-height:44px;padding:0 9px;font-weight:700;font-size:14px;color:inherit}
+.lang button[aria-pressed=true]{background:var(--mag);color:var(--onmag)}
+#side .lang{border-color:#5b479c;color:#dcd4f6;margin:auto 0 0 0}#side .lang button[aria-pressed=true]{background:#fff;color:#21124f}#side .lang+#who{margin-top:12px}
+#gate .lang{margin-top:22px}
+@media(max-width:860px){#side .lang{margin:0 8px 0 auto}#side .lang+#who{margin-top:0}}
+@media(max-width:480px){#side{padding:12px}#side .lang button{min-width:36px;padding:0 5px;font-size:13px}#side .brand{font-size:14px}#who{max-width:104px;overflow:hidden}#who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}}
+#gate .lang{justify-self:start}.lang [lang=tg]{font-family:Geologica,sans-serif}
