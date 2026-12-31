@@ -319,13 +319,13 @@ async function upload(dir,id='ffile'){const o=[];for(const f0 of $(id)?.files||[
  const path=dir+'/'+uid+'/'+crypto.randomUUID()+'.'+EXT[f.type],{error}=await sb.storage.from('files').upload(path,f,{contentType:f.type});if(error)throw{msg:'Файл «'+f0.name+'» не загрузился. Попробуйте ещё раз.'};o.push({path,type:f.type,name:f0.name.slice(0,60)})}return o}
 
 /* помощник */
-const KEYS=[['audio',/плейлист|песн|музык|трек|джингл|монтаж|звук|аудио/i],['sales',/реклам|спонсор|клиент|договор|ролик|прайс/i],['accountant',/зарплат|налог|счёт|счет|оплат|бухгалт|отч[её]т по ден/i],['host',/эфир|гост|ведущ|программ|сценари|интервью/i],['office',/.*/]];
+const KEYS=[['audio',/плейлист|песн|музык|трек|джингл|монтаж|звук|аудио/i],['sales',/реклам|спонсор|клиент|договор|ролик|прайс/i],['accountant',/зарплат|налог|счёт|счет|оплат|бухгалт|отч[её]т по ден/i],['host',/сценари|интервью|гост/i],['program',/сетк|рубрик|программ|передач[аиу]|(график|расписани).*(эфир|ведущ)/i],['host',/эфир|гост|ведущ|программ|сценари|интервью/i],['office',/.*/]];
 const BUY=/куп|закуп|заказ|приобре/i;
 const stems=t=>(t.toLowerCase().match(/[а-яёa-z]{4,}/g)||[]).filter(w=>!/^(друг|разн|работ|новы|радио|котор|чтобы|делае|заним|отвеч|помощ|менедж)/.test(w)).map(w=>w.slice(0,5));
-const ownRole=p=>{const w=stems(p);return D.roles.find(r=>!r.base&&stems(r.name+' '+r.about).some(x=>w.includes(x)))?.key};
+const ownRole=p=>{const w=stems(p);return D.roles.find(r=>!r.base&&r.key!=='program'&&stems(r.name+' '+r.about).some(x=>w.includes(x)))?.key};
 function rules(text){const out=[];let buying=false;
  for(let p of text.split(/[\n;,.]+|\s+и\s+(?=\p{L}+ть\s)/u)){p=p.trim().replace(/^(и|а также|ещ[её]|потом|надо|нужно)\s+/i,'').replace(/^(и|надо|нужно)\s+/i,'');if(p.length<3)continue;
-  const verb=/^\p{L}+(ть|ти|чь)(ся)?\b/iu.test(p)||/\p{L}+ть\s/u.test(p);let to=ownRole(p)||KEYS.find(k=>k[1].test(p))[0];
+  const verb=/^\p{L}+(ть|ти|чь)(ся)?\b/iu.test(p)||/\p{L}+ть\s/u.test(p);let to=ownRole(p)||KEYS.find(k=>k[1].test(p)&&(k[0]!=='program'||rdef('program')))[0];
   if(BUY.test(p)){buying=true;out.push({role:'office',title:p,buy:true})}
   else if(buying&&!verb&&to==='office')out[out.length-1].title+=', '+p;
   else{buying=false;out.push({role:to,title:p,buy:false})}}
